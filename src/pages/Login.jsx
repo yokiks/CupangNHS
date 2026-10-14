@@ -41,8 +41,10 @@ const Login = () => {
     const result = await login(formData.identifier, formData.password);
 
     if (result.success) {
-      const destination = result.user?.role === 'guidance_counselor' ? '/admin' : '/dashboard';
-      navigate(destination);
+      // The counselor workspace is rendered by the same dashboard route as the
+      // student workspace; keeping one canonical URL avoids duplicate history
+      // entries and makes refresh/deep-link behavior consistent.
+      navigate('/dashboard');
     } else {
       setError(result.message || 'Login failed. Please check your credentials.');
     }
@@ -553,4 +555,4 @@ export default Login;
 // //   )
 // // } 
 
-// // export default Login    
+// // export default Login

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
+import { downloadProtectedFile } from '../../utils/secureFiles'
 import { useToast } from '../../context/ToastContext'
 import Pagination from '../Pagination'
 
@@ -108,14 +109,13 @@ const PendingRegistrations = ({ refreshKey }) => {
                   </div>
                   <div className="flex flex-col gap-3 md:items-end">
                     {registration.schoolIdProofUrl ? (
-                      <a
-                        href={registration.schoolIdProofUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => downloadProtectedFile(registration.schoolIdProofUrl, registration.schoolIdProofName || 'enrollment-document')}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Registration School ID / Enrollment Proof
-                      </a>
+                      </button>
                     ) : (
                       <span className="inline-flex px-4 py-2 rounded-xl bg-yellow-100 text-yellow-700">No document uploaded</span>
                     )}

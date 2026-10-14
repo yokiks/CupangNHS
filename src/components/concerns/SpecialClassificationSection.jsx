@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import axios from 'axios'
+import { useToast } from '../../context/ToastContext'
+
+const SpecialClassificationSection = ({ concernId, onChanged }) => {
+  const { showToast } = useToast()
+  const [catalog, setCatalog] = useState([])
+  const [selections, setSelections] = useState({})
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    Promise.all([
+      axios.get('/api/concern-metadata/special-classifications'),
+      axios.get(`/api/concerns/${concernId}/classifications`),
+    ]).then(([metadata, current]) => {
+      setCatalog(metadata.data.classifications || [])
+      setSelections(Object.fromEntries((current.data.classifications || []).map(item => [item.key, item.reason || ''])))
+    }).catch(() => showToast('Unable to load special classifications.', 'error'))
+  }, [concernId, showToast])
+
+  const toggle = key => setSelections(current => {
+    const next = { ...current }
+    if (Object.hasOwn(next, key)) delete next[key]
+    else next[key] = ''
+    return next
+  })
+
+  const save = async () => {
+    const classifications = Object.entries(selections).map(([key, reason]) => ({ key, reason }))
+    if (classifications.some(item => !item.reason.trim())) {
+      showToast('Record a reason for every selected classification.', 'error')
+      return
+    }
+    setSaving(true)
+    try {
+      await axios.put(`/api/concerns/${concernId}/classifications`, { classifications })
+      showToast('Special classifications saved.', 'success')
+      onChanged?.()
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Unable to save classifications.', 'error')
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <section className="rounded-xl border border-purple-200 bg-purple-50/40 p-4">
+      <h3 className="font-bold text-purple-900">Case type and routing</h3>
+      <p className="mt-1 text-xs text-purple-800">Select only the procedures that apply. These classifications add routing information; they do not replace the student&apos;s original category.</p>
+      <div className="mt-3 space-y-3">
+        {catalog.map(item => {
+          const selected = Object.hasOwn(selections, item.key)
+          return (
+            <div key={item.key} className="rounded-lg border border-purple-100 bg-white p-3">
+              <label className="flex items-start gap-2 text-sm font-semibold text-gray-800">
+                <input type="checkbox" checked={selected} onChange={() => toggle(item.key)} className="mt-0.5" />
+                <span>{item.label}<span className="mt-0.5 block text-xs font-normal text-gray-600">{item.description}</span></span>
+              </label>
+              {selected && <textarea value={selections[item.key]} onChange={e => setSelections({ ...selections, [item.key]: e.target.value })} rows="2" maxLength="5000" placeholder="Classification reason *" className="mt-2 w-full rounded-lg border border-purple-200 px-3 py-2 text-sm" />}
+            </div>
+          )
+        })}
+      </div>
+      <button type="button" onClick={save} disabled={saving} className="mt-4 rounded-lg bg-purple-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Saving...' : 'Save classifications'}</button>
+    </section>
+  )
+}
+
+export default SpecialClassificationSection

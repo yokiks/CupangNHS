@@ -6,6 +6,8 @@ import Spinner from '../Spinner'
 import ConcernFilters from './ConcernFilters'
 import ConcernCard from './ConcernCard'
 import Pagination from '../Pagination'
+import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
+import FollowUpQueue from './FollowUpQueue'
 
 const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, generatingReport, refreshKey }) => {
   const navigate = useNavigate()
@@ -13,6 +15,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   const [concerns, setConcerns] = useState([])
   const [filteredConcerns, setFilteredConcerns] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [studentActivity, setStudentActivity] = useState({
     frequentReporters: [],
     frequentlyInvolved: [],
@@ -27,6 +30,10 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
 
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
+  const [severityFilter, setSeverityFilter] = useState('all')
+  const [classificationFilter, setClassificationFilter] = useState('all')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
+  const [dueStatusFilter, setDueStatusFilter] = useState('all')
   const [sortBy, setSortBy] = useState('created_at')
   const [sortOrder, setSortOrder] = useState('DESC')
   const [searchQuery, setSearchQuery] = useState('')
@@ -34,28 +41,35 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   const PAGE_SIZE = 6
 
   const fetchConcerns = useCallback(async (overrideStatus = null) => {
+    setLoadError('')
+    setLoading(true)
     try {
       const params = new URLSearchParams()
       const currentStatus = overrideStatus ?? statusFilter
-      if (currentStatus !== 'all') params.append('status', currentStatus)
+      if (['pending', 'read', 'in_review', 'in_progress', 'resolved'].includes(currentStatus)) params.append('status', currentStatus)
+      if (['closed', 'withdrawn'].includes(currentStatus)) params.append('lifecycleStage', currentStatus)
+      if (currentStatus === 'archived' || currentStatus === 'deleted') params.append('archiveState', 'archived')
       if (categoryFilter !== 'all') params.append('category', categoryFilter)
+      if (isCounselor && severityFilter !== 'all') params.append('severity', severityFilter)
+      if (isCounselor && classificationFilter !== 'all') params.append('classification', classificationFilter)
+      if (isCounselor && assigneeFilter !== 'all') params.append('assigneeId', assigneeFilter)
+      if (isCounselor && dueStatusFilter !== 'all') params.append('dueStatus', dueStatusFilter)
       params.append('sortBy', sortBy)
       params.append('sortOrder', sortOrder)
 
       const res = await axios.get(`/api/concerns?${params.toString()}`)
       const concernsFromServer = res.data
-      const visibleConcerns = currentStatus === 'all'
-        ? concernsFromServer.filter(c => c.status !== 'deleted')
-        : concernsFromServer
+      const visibleConcerns = concernsFromServer
 
       setConcerns(visibleConcerns)
       setFilteredConcerns(visibleConcerns)
     } catch (error) {
       console.error('Error fetching concerns:', error)
+      setLoadError(error.response?.data?.message || 'Unable to load the concern queue. Check the connection and try again.')
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, categoryFilter, sortBy, sortOrder])
+  }, [statusFilter, categoryFilter, severityFilter, classificationFilter, assigneeFilter, dueStatusFilter, sortBy, sortOrder, isCounselor])
 
   useEffect(() => {
     fetchConcerns()
@@ -83,47 +97,35 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }, [isCounselor, activitySchoolYearId, refreshKey, concerns])
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) return
-
-    const baseUrl = (import.meta.env.VITE_API_BASE_URL || window.location.origin)
-    const url = `${baseUrl}/api/concerns/events?token=${encodeURIComponent(token)}`
-    const es = new EventSource(url)
-    eventSourceRef.current = es
-
-    es.addEventListener('concern:statusUpdate', (e) => {
-      try {
-        const data = JSON.parse(e.data)
+    const unsubscribe = subscribeToAuthenticatedEvents({
+      handlers: {
+        'concern:statusUpdate': (data) => {
         setConcerns(prev => prev.map(c =>
           c.id === data.concernId ? { ...c, status: data.newStatus, updatedAt: data.updatedAt } : c
         ))
-      } catch { /* ignore parse errors */ }
+        },
+        'concern:new': () => fetchConcerns(),
+        'urgent-alert:acknowledged': () => fetchConcerns(),
+        'concern:deleted': (data) => {
+          setConcerns(prev => prev.filter(c => c.id !== data.concernId))
+        },
+        'concern:archived': (data) => {
+          setConcerns(prev => prev.filter(c => c.id !== data.concernId))
+        },
+      },
     })
-
-    es.addEventListener('concern:new', () => {
-      fetchConcerns()
-    })
-
-    es.addEventListener('concern:deleted', (e) => {
-      try {
-        const data = JSON.parse(e.data)
-        setConcerns(prev => prev.filter(c => c.id !== data.concernId))
-      } catch { /* ignore */ }
-    })
-
-    es.onerror = () => {
-      es.close()
-      setTimeout(() => {
-        if (eventSourceRef.current === es) {
-          eventSourceRef.current = null
-        }
-      }, 5000)
-    }
+    eventSourceRef.current = unsubscribe
 
     return () => {
-      es.close()
+      unsubscribe()
       eventSourceRef.current = null
     }
+  }, [fetchConcerns])
+
+  useEffect(() => {
+    const refresh = () => fetchConcerns()
+    window.addEventListener('concerns:refresh', refresh)
+    return () => window.removeEventListener('concerns:refresh', refresh)
   }, [fetchConcerns])
 
   useEffect(() => {
@@ -142,15 +144,12 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       )
     }
     
-    if (statusFilter === 'all') {
-      filtered = filtered.filter(c => c.status !== 'deleted')
-    }
     setFilteredConcerns(filtered)
   }, [searchQuery, concerns, isCounselor, statusFilter])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery, statusFilter, categoryFilter, sortBy, sortOrder, concerns])
+  }, [searchQuery, statusFilter, categoryFilter, severityFilter, classificationFilter, assigneeFilter, dueStatusFilter, sortBy, sortOrder, concerns])
 
   const handleStatusUpdate = async (concernId, newStatus) => {
     setUpdatingId(concernId)
@@ -170,12 +169,13 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }
 
   const handleDelete = async (concernId) => {
-    if (!window.confirm('Archive this concern? It will be hidden from the normal list but preserved for records.')) return
+    const reason = window.prompt('Records archive reason:')
+    if (!reason?.trim()) return
     setDeletingId(concernId)
     setConcerns(prev => prev.filter(c => c.id !== concernId))
     setFilteredConcerns(prev => prev.filter(c => c.id !== concernId))
     try {
-      await axios.delete(`/api/concerns/${concernId}`)
+      await axios.post(`/api/concerns/${concernId}/archive`, { reason })
       setCurrentPage(1)
       await fetchConcerns()
       showToast('Concern archived successfully.', 'success')
@@ -188,10 +188,11 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }
 
   const handleRestore = async (concernId) => {
-    if (!window.confirm('Restore this archived concern to its previous status?')) return
+    const reason = window.prompt('Reason for returning this case from the records archive:')
+    if (!reason?.trim()) return
     setRestoringId(concernId)
     try {
-      const res = await axios.patch(`/api/concerns/${concernId}/restore`)
+      const res = await axios.post(`/api/concerns/${concernId}/unarchive`, { reason })
       showToast(res.data?.message || 'Concern restored.', 'success')
       setCurrentPage(1)
       await fetchConcerns(statusFilter)
@@ -224,13 +225,89 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }, [filteredConcerns, currentPage])
 
   const totalPages = Math.max(1, Math.ceil(filteredConcerns.length / PAGE_SIZE))
+  const unacknowledgedUrgentConcerns = useMemo(() => concerns.filter(concern => (
+    concern.immediateActionRequired && concern.urgentAlert && !concern.urgentAlert.acknowledged && concern.status !== 'deleted'
+  )), [concerns])
+  const dashboardMetrics = useMemo(() => ({
+    total: concerns.length,
+    pending: concerns.filter(concern => concern.status === 'pending').length,
+    inProgress: concerns.filter(concern => ['read', 'in_review'].includes(concern.status)).length,
+    resolved: concerns.filter(concern => ['resolved', 'closed'].includes(concern.status) || concern.lifecycleStage === 'closed').length,
+    urgent: unacknowledgedUrgentConcerns.length,
+    due: concerns.filter(concern => ['due', 'overdue'].includes(concern.nextFollowUp?.dueState)).length,
+    unassessed: concerns.filter(concern => !concern.assessment).length,
+  }), [concerns, unacknowledgedUrgentConcerns])
+
+  const focusMetric = (metricKey) => {
+    setShowFlagged(false)
+    setSearchQuery('')
+    setCategoryFilter('all')
+    setSeverityFilter('all')
+    setClassificationFilter('all')
+    setAssigneeFilter('all')
+    setDueStatusFilter('all')
+    if (metricKey === 'pending') {
+      setStatusFilter('pending')
+    } else if (metricKey === 'inProgress') {
+      setStatusFilter('in_progress')
+    } else if (metricKey === 'resolved') {
+      setStatusFilter('resolved')
+    } else {
+      setStatusFilter('all')
+    }
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
+      <section className="mb-6 rounded-2xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-slate-50 p-4 md:p-5" aria-label="Concern dashboard summary">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">Workspace overview</p>
+            <h3 className="mt-1 text-lg font-bold text-gray-900">{isCounselor ? 'Case workload at a glance' : 'Your concern activity'}</h3>
+          </div>
+          <p className="text-xs text-gray-500">Counts reflect the current concern view.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { key: 'total', label: 'Total', value: dashboardMetrics.total, tone: 'border-slate-200 bg-white text-slate-900' },
+            { key: 'pending', label: 'Needs triage', value: dashboardMetrics.pending, tone: 'border-amber-200 bg-amber-50 text-amber-900' },
+            { key: 'inProgress', label: 'In progress', value: dashboardMetrics.inProgress, tone: 'border-blue-200 bg-blue-50 text-blue-900' },
+            { key: 'resolved', label: 'Resolved', value: dashboardMetrics.resolved, tone: 'border-emerald-200 bg-emerald-50 text-emerald-900' },
+            ...(isCounselor ? [
+              { key: 'urgent', label: 'Urgent alerts', value: dashboardMetrics.urgent, tone: 'border-red-200 bg-red-50 text-red-900' },
+              { key: 'due', label: 'Follow-ups due', value: dashboardMetrics.due, tone: 'border-cyan-200 bg-cyan-50 text-cyan-900' },
+            ] : []),
+          ].map(metric => {
+            const canFocus = ['total', 'pending', 'inProgress', 'resolved'].includes(metric.key)
+            const content = <>
+              <span className="block text-2xl font-black leading-none">{metric.value}</span>
+              <span className="mt-1 block text-xs font-semibold">{metric.label}</span>
+              {canFocus && <span className="mt-1 block text-[11px] font-medium opacity-70">View cases →</span>}
+            </>
+            return canFocus ? (
+              <button
+                key={metric.key}
+                type="button"
+                onClick={() => focusMetric(metric.key)}
+                title={`Show ${metric.label.toLowerCase()}`}
+                className={`rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${metric.tone}`}
+              >
+                {content}
+              </button>
+            ) : (
+              <div key={metric.key} className={`rounded-xl border p-3 ${metric.tone}`}>
+                {content}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+      {isCounselor && <FollowUpQueue onOpenConcern={onViewReport} />}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div className="flex flex-col gap-3">
           <h2 className="text-2xl font-bold text-primary-600">
-            {isCounselor ? 'All Concerns' : 'My Concerns'}
+            {isCounselor ? 'Concern queue' : 'My concerns'}
+            <span className="ml-2 align-middle text-sm font-semibold text-gray-500">{filteredConcerns.length} shown</span>
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -248,10 +325,10 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
               type="button"
               onClick={() => {
                 setShowFlagged(false)
-                setStatusFilter((current) => current === 'deleted' ? 'all' : 'deleted')
+                setStatusFilter((current) => current === 'archived' ? 'all' : 'archived')
               }}
               className={`px-4 py-2 rounded-lg transition font-semibold text-sm flex items-center gap-2 ${
-                statusFilter === 'deleted'
+                statusFilter === 'archived'
                   ? 'bg-red-600 text-white hover:bg-red-700'
                   : 'bg-red-100 text-red-700 hover:bg-red-200'
               }`}
@@ -259,7 +336,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M8.5 2a1 1 0 00-.894.553L7.118 3.5H4a1 1 0 000 2h.293l.853 10.24A2.5 2.5 0 007.638 18h4.724a2.5 2.5 0 002.492-2.26l.853-10.24H16a1 1 0 100-2h-3.118l-.488-.947A1 1 0 0011.5 2h-3zM7.5 7a.75.75 0 01.75.75v6.5a.75.75 0 01-1.5 0v-6.5A.75.75 0 017.5 7zm5 0a.75.75 0 01.75.75v6.5a.75.75 0 01-1.5 0v-6.5A.75.75 0 0112.5 7z" clipRule="evenodd" />
               </svg>
-              {statusFilter === 'deleted' ? 'Back to Active Concerns' : 'Archived Concerns'}
+              {statusFilter === 'archived' ? 'Back to Active Concerns' : 'Records Archive'}
             </button>
           )}
           {isCounselor && (
@@ -337,7 +414,34 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
         </div>
       )}
 
-      <ConcernFilters
+      {isCounselor && unacknowledgedUrgentConcerns.length > 0 && (
+        <section className="mb-6 rounded-xl border-2 border-red-400 bg-red-50 p-4" aria-labelledby="urgent-alerts-heading">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-600 font-bold text-white" aria-hidden="true">!</div>
+            <div className="min-w-0 flex-1">
+              <h3 id="urgent-alerts-heading" className="font-bold text-red-900">
+                Urgent alerts awaiting acknowledgment ({unacknowledgedUrgentConcerns.length})
+              </h3>
+              <p className="mt-1 text-xs text-red-800">Open each concern, record the initial action, and acknowledge the alert. Acknowledgment does not replace assessment.</p>
+              <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+                {unacknowledgedUrgentConcerns.map(concern => (
+                  <button
+                    key={concern.id}
+                    type="button"
+                    onClick={() => onViewReport?.(concern)}
+                    className="rounded-lg border border-red-300 bg-white p-3 text-left transition hover:bg-red-100"
+                  >
+                    <span className="block truncate text-sm font-bold text-red-900">{concern.title}</span>
+                    <span className="mt-1 block text-xs text-red-700">Submitted by {concern.firstName} {concern.lastName}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+        <ConcernFilters
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
@@ -349,11 +453,39 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
         sortOrder={sortOrder}
         onSortOrderChange={setSortOrder}
         includeArchived={isCounselor}
+        isCounselor={isCounselor}
+        severityFilter={severityFilter}
+        onSeverityChange={setSeverityFilter}
+        classificationFilter={classificationFilter}
+        onClassificationChange={setClassificationFilter}
+        assigneeFilter={assigneeFilter}
+        onAssigneeChange={setAssigneeFilter}
+        dueStatusFilter={dueStatusFilter}
+        onDueStatusChange={setDueStatusFilter}
+        quickViewCounts={{
+          triage: dashboardMetrics.pending,
+          high: concerns.filter(concern => concern.assessment?.severity === 'high_risk').length,
+          overdue: concerns.filter(concern => concern.nextFollowUp?.dueState === 'overdue').length,
+          unassessed: dashboardMetrics.unassessed,
+        }}
       />
 
       {loading ? (
         <div className="text-center py-8">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
+          <p className="mt-3 text-sm text-gray-500">Loading concern queue...</p>
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-center">
+          <p className="font-semibold text-red-900">The concern queue could not be loaded.</p>
+          <p className="mt-1 text-sm text-red-800">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => fetchConcerns()}
+            className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-800"
+          >
+            Try again
+          </button>
         </div>
       ) : (
         <>

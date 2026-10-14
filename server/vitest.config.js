@@ -7,6 +7,7 @@ export default defineConfig({
         testTimeout: 30000,
         hookTimeout: 30000,
         globalSetup: ["./tests/globalSetup.js"],
+        globalTeardown: ["./tests/globalTeardown.js"],
         setupFiles: ["./tests/setup.js"],
         include: ["./tests/**/*.test.js"],
         sequence: {

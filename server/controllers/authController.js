@@ -6,8 +6,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import pool from "../config/db.js";
 import { sendPasswordResetEmail, isPasswordResetMailConfigured } from "../services/mailService.js";
+import { getJwtSecret } from "../config/security.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "change-me";
 const TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "2h";
 const PASSWORD_RESET_MINUTES = parseInt(process.env.PASSWORD_RESET_MINUTES || "60", 10);
 const FRONTEND_URL = (process.env.FRONTEND_URL || process.env.CLIENT_ORIGIN || "http://localhost:3000").replace(
@@ -37,7 +37,7 @@ const issueToken = (user) => {
             lastName: user.last_name,
             lrn: user.lrn,
         },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: TOKEN_EXPIRES_IN }
     );
 };
@@ -695,7 +695,7 @@ export const getPendingRegistrations = async (req, res) => {
                     rejectionReason: row.rejection_reason,
                     schoolIdProofName: row.school_id_proof_original_name,
                     schoolIdProofUrl: row.school_id_proof_stored_name
-                        ? `${req.protocol}://${req.get("host")}/uploads/${row.school_id_proof_stored_name}`
+                        ? `/api/students/enrollment-files/${encodeURIComponent(row.school_id_proof_stored_name)}`
                         : null,
                     createdAt: row.created_at,
                     updatedAt: row.updated_at,

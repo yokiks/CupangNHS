@@ -7,6 +7,7 @@ import {
     createTestStudent,
     createTestCounselor,
     cleanAllTables,
+    SAFE_SAFETY_RESPONSES,
 } from "../helpers.js";
 
 const request = supertest(app);
@@ -42,7 +43,7 @@ describe("POST /api/concerns", () => {
             .set("Authorization", `Bearer ${student.token}`)
             .send({ description: "Test desc" });
         expect(res.status).toBe(400);
-        expect(res.body.message).toMatch(/Title and description/i);
+        expect(res.body.message).toMatch(/Title.*description.*category/i);
     });
 
     it("should reject missing description", async () => {
@@ -61,6 +62,7 @@ describe("POST /api/concerns", () => {
                 title: "Academic Struggle",
                 description: "I need help with math",
                 category: "academic",
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         expect(res.status).toBe(201);
         expect(res.body).toMatchObject({
@@ -80,11 +82,12 @@ describe("POST /api/concerns", () => {
                 title: "Academic Struggle",
                 description: "Same title again",
                 category: "academic",
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         expect(res.status).toBe(409);
     });
 
-    it("should create a concern with default category", async () => {
+    it("should require an explicit active category", async () => {
         const res = await request
             .post("/api/concerns")
             .set("Authorization", `Bearer ${student.token}`)
@@ -92,8 +95,36 @@ describe("POST /api/concerns", () => {
                 title: "General Inquiry",
                 description: "Just a general question",
             });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/category/i);
+    });
+
+    it("should store a new canonical category and its reference ID", async () => {
+        const res = await request
+            .post("/api/concerns")
+            .set("Authorization", `Bearer ${student.token}`)
+            .send({
+                title: "Well-being Support",
+                description: "I would like support with stress.",
+                category: "mental_emotional_wellbeing",
+                safetyResponses: SAFE_SAFETY_RESPONSES,
+            });
         expect(res.status).toBe(201);
-        expect(res.body.category).toBe("general");
+        expect(res.body.category).toBe("mental_emotional_wellbeing");
+        expect(res.body.categoryLabel).toBe("Mental/emotional well-being");
+
+        const [rows] = await pool.query("SELECT category, category_id FROM concerns WHERE id = ?", [res.body.id]);
+        expect(rows[0].category).toBe("mental_emotional_wellbeing");
+        expect(rows[0].category_id).toBeTruthy();
+    });
+
+    it("should require a detail when Other is selected", async () => {
+        const res = await request
+            .post("/api/concerns")
+            .set("Authorization", `Bearer ${student.token}`)
+            .send({ title: "Different concern", description: "Needs explanation", category: "other", safetyResponses: SAFE_SAFETY_RESPONSES });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/describe/i);
     });
 
     it("should record initial status history", async () => {
@@ -184,6 +215,14 @@ describe("PATCH /api/concerns/:id (status update)", () => {
         expect(res.status).toBe(400);
     });
 
+    it("should reject a status transition that skips required stages", async () => {
+        const res = await request
+            .patch(`/api/concerns/${concernId}`)
+            .set("Authorization", `Bearer ${counselor.token}`)
+            .send({ status: "resolved" });
+        expect(res.status).toBe(409);
+    });
+
     it("should update status to read", async () => {
         const res = await request
             .patch(`/api/concerns/${concernId}`)
@@ -221,13 +260,13 @@ describe("PATCH /api/concerns/:id (status update)", () => {
         expect(res.body.status).toBe("in_review");
     });
 
-    it("should update status to resolved", async () => {
+    it("requires the controlled closure workflow instead of direct resolved status", async () => {
         const res = await request
             .patch(`/api/concerns/${concernId}`)
             .set("Authorization", `Bearer ${counselor.token}`)
             .send({ status: "resolved" });
-        expect(res.status).toBe(200);
-        expect(res.body.status).toBe("resolved");
+        expect(res.status).toBe(409);
+        expect(res.body.message).toMatch(/controlled closure/i);
     });
 
     it("should return 404 for non-existent concern", async () => {
@@ -250,39 +289,42 @@ describe("DELETE /api/concerns/:id", () => {
                 title: "To Be Deleted",
                 description: "This will be deleted",
                 category: "other",
+                otherCategoryDetail: "A concern outside the listed categories",
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         ownConcernId = res.body.id;
     });
 
-    it("student can delete their own concern", async () => {
+    it("student cannot archive an active concern", async () => {
         const res = await request
             .delete(`/api/concerns/${ownConcernId}`)
             .set("Authorization", `Bearer ${student.token}`);
-        expect(res.status).toBe(200);
-        expect(res.body.message).toMatch(/deleted/i);
+        expect(res.status).toBe(403);
     });
 
-    it("should return 404 for already deleted concern", async () => {
-        const res = await request
+    it("legacy delete/archive endpoint is disabled for counselors", async () => {
+        const archived = await request
             .delete(`/api/concerns/${ownConcernId}`)
-            .set("Authorization", `Bearer ${student.token}`);
-        expect(res.status).toBe(404);
+            .set("Authorization", `Bearer ${counselor.token}`);
+        expect(archived.status).toBe(410);
     });
 
-    it("counselor can delete any concern", async () => {
+    it("counselor cannot use legacy delete on another active concern", async () => {
         const createRes = await request
             .post("/api/concerns")
             .set("Authorization", `Bearer ${student.token}`)
             .send({
                 title: "Counselor Delete Target",
                 description: "Counselor will delete this",
+                category: "academic",
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         const id = createRes.body.id;
 
         const res = await request
             .delete(`/api/concerns/${id}`)
             .set("Authorization", `Bearer ${counselor.token}`);
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(410);
     });
 });
 

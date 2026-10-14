@@ -29,24 +29,33 @@ const getSchoolYearStart = (label) => {
 
 const formatCount = (value) => Number(value || 0).toLocaleString()
 
+const escapeHtml = (value) => String(value ?? '')
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;')
+  .replaceAll("'", '&#039;')
+
+const displayValue = (value, fallback = 'N/A') => escapeHtml(value || fallback)
+
 const renderCountRows = (data = {}) => {
   const entries = Object.entries(data)
   if (!entries.length) return '<tr><td colspan="2">No records</td></tr>'
   return entries.map(([label, count]) => `
     <tr>
-      <td>${String(label).replaceAll('_', ' ')}</td>
+      <td>${escapeHtml(String(label).replaceAll('_', ' '))}</td>
       <td>${formatCount(count)}</td>
     </tr>
   `).join('')
 }
 
 const openSchoolYearReport = (data) => {
-  if (!data) return
+  if (!data) return false
 
   const reportHtml = `
     <html>
       <head>
-        <title>School Year Report - ${data.schoolYear.label}</title>
+        <title>School Year Report - ${escapeHtml(data.schoolYear.label)}</title>
         <style>
           body { font-family: Arial, sans-serif; padding: 40px; max-width: 1200px; margin: 0 auto; color: #111827; }
           h1 { color: #047857; border-bottom: 3px solid #16a34a; padding-bottom: 10px; }
@@ -72,7 +81,7 @@ const openSchoolYearReport = (data) => {
 
         <h1>School Year Summary Report</h1>
         <div class="meta">
-          <p><strong>School Year:</strong> ${data.schoolYear.label} (${data.schoolYear.status})</p>
+          <p><strong>School Year:</strong> ${escapeHtml(data.schoolYear.label)} (${escapeHtml(data.schoolYear.status)})</p>
           <p><strong>Report Date:</strong> ${new Date(data.generatedAt).toLocaleString()}</p>
           <p><strong>Concern Matching:</strong> Direct school-year tag${data.dateRange ? `, with date fallback for older untagged records (${new Date(data.dateRange.start).toLocaleDateString()} to ${new Date(data.dateRange.end).toLocaleDateString()})` : ''}</p>
         </div>
@@ -99,13 +108,13 @@ const openSchoolYearReport = (data) => {
         <h2>Students by Grade Level</h2>
         <table>
           <tr><th>Grade Level</th><th>Count</th></tr>
-          ${data.gradeBreakdown.length ? data.gradeBreakdown.map(row => `<tr><td>${row.gradeLevel || 'N/A'}</td><td>${formatCount(row.count)}</td></tr>`).join('') : '<tr><td colspan="2">No records</td></tr>'}
+          ${data.gradeBreakdown.length ? data.gradeBreakdown.map(row => `<tr><td>${displayValue(row.gradeLevel)}</td><td>${formatCount(row.count)}</td></tr>`).join('') : '<tr><td colspan="2">No records</td></tr>'}
         </table>
 
         <h2>Students by Grade and Section</h2>
         <table>
           <tr><th>Grade Level</th><th>Section</th><th>Count</th></tr>
-          ${data.sectionBreakdown.length ? data.sectionBreakdown.map(row => `<tr><td>${row.gradeLevel || 'N/A'}</td><td>${row.section || 'N/A'}</td><td>${formatCount(row.count)}</td></tr>`).join('') : '<tr><td colspan="3">No records</td></tr>'}
+          ${data.sectionBreakdown.length ? data.sectionBreakdown.map(row => `<tr><td>${displayValue(row.gradeLevel)}</td><td>${displayValue(row.section)}</td><td>${formatCount(row.count)}</td></tr>`).join('') : '<tr><td colspan="3">No records</td></tr>'}
         </table>
 
         <h2>Enrollment Validation Records</h2>
@@ -113,11 +122,11 @@ const openSchoolYearReport = (data) => {
           <tr><th>Student</th><th>LRN</th><th>Grade / Section</th><th>Validated At</th><th>Approved By</th></tr>
           ${data.validations.length ? data.validations.map(row => `
             <tr>
-              <td>${row.studentName}</td>
-              <td>${row.lrn || 'N/A'}</td>
-              <td>${row.gradeLevel || 'N/A'} - ${row.section || 'N/A'}</td>
+              <td>${displayValue(row.studentName)}</td>
+              <td>${displayValue(row.lrn)}</td>
+              <td>${displayValue(row.gradeLevel)} - ${displayValue(row.section)}</td>
               <td>${new Date(row.validatedAt).toLocaleString()}</td>
-              <td>${row.approvedBy || 'N/A'}</td>
+              <td>${displayValue(row.approvedBy)}</td>
             </tr>
           `).join('') : '<tr><td colspan="5">No records</td></tr>'}
         </table>
@@ -127,11 +136,11 @@ const openSchoolYearReport = (data) => {
           <tr><th>ID</th><th>Title</th><th>Student</th><th>Category</th><th>Status</th><th>Date</th><th>Source</th></tr>
           ${data.concerns.length ? data.concerns.map(row => `
             <tr>
-              <td>${row.id}</td>
-              <td>${row.title}</td>
-              <td>${row.studentName}</td>
-              <td>${row.category}</td>
-              <td>${row.status}</td>
+              <td>${escapeHtml(row.id)}</td>
+              <td>${displayValue(row.title)}</td>
+              <td>${displayValue(row.studentName)}</td>
+              <td>${displayValue(row.category)}</td>
+              <td>${displayValue(row.status)}</td>
               <td>${new Date(row.createdAt).toLocaleDateString()}</td>
               <td>${row.schoolYearLinked ? 'Linked' : 'Date fallback'}</td>
             </tr>
@@ -146,8 +155,10 @@ const openSchoolYearReport = (data) => {
   `
 
   const reportWindow = window.open('', '_blank')
+  if (!reportWindow) return false
   reportWindow.document.write(reportHtml)
   reportWindow.document.close()
+  return true
 }
 
 const SchoolYearManager = () => {
@@ -243,7 +254,9 @@ const SchoolYearManager = () => {
     setReportLoadingId(id)
     try {
       const res = await axios.get(`/api/school-years/${id}/report`)
-      openSchoolYearReport(res.data)
+      if (!openSchoolYearReport(res.data)) {
+        showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
+      }
     } catch (error) {
       showToast(error.response?.data?.message || 'Unable to generate school year report.', 'error')
     } finally {

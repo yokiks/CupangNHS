@@ -155,7 +155,7 @@ describe("Annual enrollment revalidation workflow", () => {
             newGradeLevel: "8",
             newSection: "Sampaguita",
         });
-        expect(res.body[0].schoolIdProofUrl).toContain("/uploads/");
+        expect(res.body[0].schoolIdProofUrl).toContain("/api/students/enrollment-files/");
     });
 
     it("approves the request and updates student status, enrollment, school year, and history", async () => {

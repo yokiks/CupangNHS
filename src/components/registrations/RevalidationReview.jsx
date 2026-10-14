@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { downloadProtectedFile } from '../../utils/secureFiles'
 import { useToast } from '../../context/ToastContext'
 import Pagination from '../Pagination'
 
@@ -190,14 +191,13 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
 
                   <div className="flex flex-col gap-3 lg:items-end">
                     {request.schoolIdProofUrl ? (
-                      <a
-                        href={request.schoolIdProofUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => downloadProtectedFile(request.schoolIdProofUrl, request.schoolIdProofName || 'enrollment-document')}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Updated School ID / Enrollment Proof
-                      </a>
+                      </button>
                     ) : (
                       <span className="inline-flex px-4 py-2 rounded-xl bg-yellow-100 text-yellow-700">
                         No document uploaded

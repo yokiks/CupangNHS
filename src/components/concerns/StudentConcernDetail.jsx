@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
+import { downloadProtectedFile } from '../../utils/secureFiles'
 
 const STATUS_LABELS = {
   pending: 'Pending',
   read: 'Read',
   in_review: 'In Progress',
   resolved: 'Resolved',
+  deleted: 'Archived record',
 }
 
 const STATUS_COLORS = {
@@ -15,15 +17,46 @@ const STATUS_COLORS = {
   resolved: 'bg-green-100 text-green-800',
 }
 
+const LIFECYCLE_STAGES = [
+  ['submitted', 'Submitted'],
+  ['triage', 'Under review'],
+  ['assessed', 'Assessment completed'],
+  ['active_intervention', 'Support in progress'],
+  ['referred', 'Referral in progress'],
+  ['follow_up', 'Follow-up'],
+  ['closure_review', 'Closure review'],
+  ['closed', 'Resolved'],
+]
+
+const NEXT_STEPS = {
+  submitted: 'The Guidance Office will review your concern.',
+  triage: 'The Guidance Office is checking the concern and deciding the next support step.',
+  assessed: 'The Guidance Office will arrange or record the appropriate support.',
+  active_intervention: 'Support actions are in progress. Check this concern for follow-up updates.',
+  referred: 'A referral or support handoff is being monitored by the Guidance Office.',
+  follow_up: 'A follow-up contact or appointment is scheduled or being arranged.',
+  closure_review: 'The Guidance Office is completing the final case review.',
+  closed: 'This concern has been resolved. You may contact the Guidance Office again if you need support.',
+  withdrawn: 'This concern was withdrawn after an authorized review. The school record remains preserved.',
+}
+
+const formatLabel = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+
 const StudentConcernDetail = ({ concernId, onClose }) => {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [followUps, setFollowUps] = useState([])
+  const [disposition, setDisposition] = useState(null)
 
   useEffect(() => {
     if (!concernId) return
     setLoading(true)
-    axios.get(`/api/concerns/${concernId}/report`)
-      .then((res) => setData(res.data))
+    Promise.all([
+      axios.get(`/api/concerns/${concernId}/report`),
+      axios.get(`/api/concerns/${concernId}/follow-ups`),
+      axios.get(`/api/concerns/${concernId}/disposition`),
+    ])
+      .then(([report, followUpResult, dispositionResult]) => { setData(report.data); setFollowUps(followUpResult.data.followUps || []); setDisposition(dispositionResult.data) })
       .catch((err) => {
         console.error('Failed to load concern details:', err)
         onClose?.()
@@ -45,6 +78,20 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   if (!data) return null
 
   const { concern, student, statusHistory, files } = data
+  const currentStage = disposition?.lifecycleStage || concern.lifecycleStage || (concern.status === 'resolved' ? 'closed' : concern.status === 'in_review' ? 'triage' : 'submitted')
+  const currentStageIndex = LIFECYCLE_STAGES.findIndex(([key]) => key === currentStage)
+
+  const requestWithdrawal = async () => {
+    const reason = window.prompt('Explain why you are requesting withdrawal. The school case record will be preserved for authorized review:')
+    if (!reason?.trim()) return
+    try {
+      await axios.post(`/api/concerns/${concernId}/withdrawal-request`, { reason })
+      const result = await axios.get(`/api/concerns/${concernId}/disposition`)
+      setDisposition(result.data)
+    } catch (error) {
+      window.alert(error.response?.data?.message || 'Unable to submit withdrawal request.')
+    }
+  }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
@@ -68,12 +115,32 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
             </span>
           </div>
 
+          <section className="rounded-xl border border-primary-100 bg-primary-50/50 p-4" aria-label="Concern progress">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><h4 className="font-bold text-primary-900">Your concern progress</h4><p className="mt-1 text-sm text-gray-700">{NEXT_STEPS[currentStage] || 'The Guidance Office is reviewing your concern.'}</p></div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-primary-800">{formatLabel(currentStage)}</span>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {LIFECYCLE_STAGES.map(([key, label], index) => {
+                const reached = currentStage === 'withdrawn' ? false : currentStageIndex >= index
+                const current = key === currentStage
+                return <div key={key} className={`rounded-lg border px-2 py-2 text-center text-xs ${current ? 'border-primary-500 bg-primary-600 font-bold text-white' : reached ? 'border-green-200 bg-green-50 font-semibold text-green-800' : 'border-gray-200 bg-white text-gray-500'}`}><span className="block text-[10px] font-bold">{index + 1}</span>{label}</div>
+              })}
+            </div>
+          </section>
+
           {/* Info Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <div className="flex gap-2 border-b border-gray-100 pb-2">
               <span className="font-semibold text-primary-700 min-w-[120px]">Category:</span>
-              <span className="capitalize">{concern.category}</span>
+              <span>{concern.categoryLabel || concern.category}</span>
             </div>
+            {concern.otherCategoryDetail && (
+              <div className="flex gap-2 border-b border-gray-100 pb-2">
+                <span className="font-semibold text-primary-700 min-w-[120px]">Specified as:</span>
+                <span>{concern.otherCategoryDetail}</span>
+              </div>
+            )}
             <div className="flex gap-2 border-b border-gray-100 pb-2">
               <span className="font-semibold text-primary-700 min-w-[120px]">Date Submitted:</span>
               <span>{new Date(concern.createdAt).toLocaleDateString()}</span>
@@ -94,25 +161,36 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
             </div>
           </section>
 
+          {disposition?.closure && <section className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm"><h4 className="font-bold text-green-900">Case closing summary</h4><p className="mt-2 whitespace-pre-wrap">{disposition.closure.studentSafeSummary}</p><p className="mt-1 text-xs text-gray-600">Closed {new Date(disposition.closure.closedAt).toLocaleString()}</p></section>}
+
+          {disposition && !['closed', 'withdrawn'].includes(disposition.lifecycleStage) && !disposition.withdrawalRequests?.some(item => item.decision === 'pending') && <section className="rounded-lg border border-violet-200 bg-violet-50 p-4 text-sm"><h4 className="font-bold text-violet-900">Request withdrawal</h4><p className="mt-1 text-gray-700">A request does not delete the school case history. Authorized Guidance Office personnel will review it.</p><button onClick={requestWithdrawal} className="mt-2 rounded bg-violet-700 px-3 py-2 text-xs font-bold text-white">Submit withdrawal request</button></section>}
+
+          {disposition?.withdrawalRequests?.length > 0 && <section className="rounded-lg border border-violet-200 bg-white p-4 text-sm"><h4 className="font-bold text-violet-900">Withdrawal request history</h4>{disposition.withdrawalRequests.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p>{item.reason}</p><p className="text-xs font-bold">Decision: {formatLabel(item.decision)}</p>{item.studentDecisionNote && <p className="text-xs text-gray-600">{item.studentDecisionNote}</p>}</div>)}</section>}
+
           {/* Attachments */}
           {files && files.length > 0 && (
             <section>
               <h4 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">ATTACHMENTS ({files.length})</h4>
               <div className="space-y-1">
                 {files.map((f) => (
-                  <a
+                  <button
+                    type="button"
                     key={f.id}
-                    href={f.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded"
+                    onClick={() => downloadProtectedFile(f.url, f.name)}
+                    className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded"
                   >
                     {f.name} ({(f.size / 1024).toFixed(1)} KB)
-                  </a>
+                  </button>
                 ))}
               </div>
             </section>
           )}
+
+          {/* Status Timeline */}
+          {followUps.length > 0 && <section>
+            <h4 className="text-sm font-bold text-white bg-cyan-700 px-3 py-2 mb-3">GUIDANCE FOLLOW-UP APPOINTMENTS</h4>
+            <div className="space-y-2">{followUps.map(item => <div key={item.id} className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm"><p className="font-bold">{item.contactType}</p><p>{item.studentNote}</p><p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {formatLabel(item.status)}</p></div>)}</div>
+          </section>}
 
           {/* Status Timeline */}
           <section>

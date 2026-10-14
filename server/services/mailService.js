@@ -14,6 +14,18 @@ function readEnv(key) {
     return s;
 }
 
+// Values in concern emails originate from user or database input. Keep the
+// plain-text message readable while escaping the HTML variant so a title or
+// name cannot inject markup into a recipient's mail client.
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 const DEFAULT_PLAYGROUND_REDIRECT = "https://developers.google.com/oauthplayground";
 const REQUIRED_SCOPE = "https://mail.google.com/";
 
@@ -74,7 +86,6 @@ export function isMailConfigured() {
             readEnv("GMAIL_REFRESH_TOKEN")
     );
 
-    console.log("isMailConfigured called:", configured);
     return configured;
 }
 
@@ -167,7 +178,7 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
         throw smtpErr;
     }
 
-    console.log("Password reset email sent to", to);
+    console.log("Password reset email sent");
     return { sent: true };
 }
 
@@ -213,6 +224,12 @@ export async function sendParentConcernNotificationEmail({
         ? concernCategory.charAt(0).toUpperCase() + concernCategory.slice(1)
         : "General";
 
+    const safeParentName = escapeHtml(parentName);
+    const safeStudentName = escapeHtml(studentName);
+    const safeConcernTitle = escapeHtml(concernTitle);
+    const safeCategoryLabel = escapeHtml(categoryLabel);
+    const safeCounselorName = escapeHtml(counselorName);
+
     await transporter.sendMail({
         from: `"${fromName}" <${fromAddress}>`,
         to,
@@ -234,12 +251,12 @@ export async function sendParentConcernNotificationEmail({
                     <p style="color:#d1fae5;margin:4px 0 0;font-size:13px">Guidance Office</p>
                 </div>
                 <div style="padding:24px">
-                    <p>Dear <strong>${parentName}</strong>,</p>
-                    <p>This is to inform you that the Guidance Office is currently addressing a concern involving your child, <strong>${studentName}</strong>.</p>
+                    <p>Dear <strong>${safeParentName}</strong>,</p>
+                    <p>This is to inform you that the Guidance Office is currently addressing a concern involving your child, <strong>${safeStudentName}</strong>.</p>
                     <table style="width:100%;border-collapse:collapse;margin:16px 0">
-                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Concern</td><td style="padding:8px;border:1px solid #e5e7eb">${concernTitle}</td></tr>
-                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Category</td><td style="padding:8px;border:1px solid #e5e7eb">${categoryLabel}</td></tr>
-                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Counselor</td><td style="padding:8px;border:1px solid #e5e7eb">${counselorName}</td></tr>
+                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Concern</td><td style="padding:8px;border:1px solid #e5e7eb">${safeConcernTitle}</td></tr>
+                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Category</td><td style="padding:8px;border:1px solid #e5e7eb">${safeCategoryLabel}</td></tr>
+                        <tr><td style="padding:8px;border:1px solid #e5e7eb;font-weight:bold;background:#f9fafb">Counselor</td><td style="padding:8px;border:1px solid #e5e7eb">${safeCounselorName}</td></tr>
                     </table>
                     <p>You may visit the Guidance Office for further discussion and clarification regarding this matter. Office hours are Monday to Friday, 8:00 AM to 5:00 PM.</p>
                     <p style="margin-top:24px">Thank you for your continued support.</p>
@@ -252,6 +269,6 @@ export async function sendParentConcernNotificationEmail({
         `,
     });
 
-    console.log("Parent notification email sent to", to);
+    console.log("Parent notification email sent");
     return { sent: true };
 }

@@ -1,3 +1,6 @@
+import { useEffect, useMemo, useState } from 'react'
+import axios from 'axios'
+
 const ConcernFilters = ({
   searchQuery, onSearchChange,
   statusFilter, onStatusChange,
@@ -6,20 +9,128 @@ const ConcernFilters = ({
   sortOrder, onSortOrderChange,
   hideStatusAndSort = false,
   includeArchived = false,
+  isCounselor = false,
+  severityFilter = 'all', onSeverityChange,
+  classificationFilter = 'all', onClassificationChange,
+  assigneeFilter = 'all', onAssigneeChange,
+  dueStatusFilter = 'all', onDueStatusChange,
+  quickViewCounts = {},
 }) => {
+  const [categories, setCategories] = useState([])
+  const [classifications, setClassifications] = useState([])
+  const [assignees, setAssignees] = useState([])
+  const [filtersOpen, setFiltersOpen] = useState(false)
+
+  useEffect(() => {
+    axios.get('/api/concern-metadata/categories')
+      .then(({ data }) => setCategories([
+        ...(data.categories || []),
+        ...(data.legacyCategories || []),
+      ]))
+      .catch(() => setCategories([]))
+  }, [])
+
+  useEffect(() => {
+    if (!isCounselor) return
+    Promise.all([
+      axios.get('/api/concern-metadata/special-classifications'),
+      axios.get('/api/concerns/assignees'),
+    ]).then(([classificationRes, assigneeRes]) => {
+      setClassifications(classificationRes.data.classifications || [])
+      setAssignees(assigneeRes.data.assignees || [])
+    }).catch(() => {
+      setClassifications([])
+      setAssignees([])
+    })
+  }, [isCounselor])
+
+  const resetFilters = () => {
+    onSearchChange('')
+    onStatusChange('all')
+    onCategoryChange('all')
+    onSortByChange('created_at')
+    onSortOrderChange('DESC')
+    if (isCounselor) {
+      onSeverityChange('all')
+      onClassificationChange('all')
+      onAssigneeChange('all')
+      onDueStatusChange('all')
+    }
+  }
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilter !== 'all' || categoryFilter !== 'all' ||
+    sortBy !== 'created_at' || sortOrder !== 'DESC' ||
+    (isCounselor && [severityFilter, classificationFilter, assigneeFilter, dueStatusFilter].some(value => value !== 'all'))
+  )
+
+  useEffect(() => {
+    if (hasActiveFilters) setFiltersOpen(true)
+  }, [hasActiveFilters])
+
+  const activeQuickView = useMemo(() => {
+    if (isCounselor && severityFilter === 'high_risk' && statusFilter === 'all') return 'high'
+    if (isCounselor && dueStatusFilter === 'overdue' && statusFilter === 'all') return 'overdue'
+    if (isCounselor && severityFilter === 'unassessed' && statusFilter === 'all') return 'unassessed'
+    if (isCounselor && statusFilter === 'pending') return 'triage'
+    if (isCounselor && [statusFilter, categoryFilter, severityFilter, classificationFilter, assigneeFilter, dueStatusFilter].every(value => value === 'all')) return 'all'
+    return null
+  }, [isCounselor, statusFilter, categoryFilter, severityFilter, classificationFilter, assigneeFilter, dueStatusFilter])
+
+  const filterChips = [
+    searchQuery.trim() && ['Search', searchQuery, () => onSearchChange('')],
+    statusFilter !== 'all' && ['Status', statusFilter === 'in_review' || statusFilter === 'in_progress' ? 'In progress' : statusFilter, () => onStatusChange('all')],
+    categoryFilter !== 'all' && ['Category', categories.find(item => item.key === categoryFilter)?.label || categoryFilter, () => onCategoryChange('all')],
+    isCounselor && severityFilter !== 'all' && ['Severity', severityFilter === 'high_risk' ? 'High-risk' : severityFilter, () => onSeverityChange('all')],
+    isCounselor && classificationFilter !== 'all' && ['Classification', classifications.find(item => item.key === classificationFilter)?.label || classificationFilter, () => onClassificationChange('all')],
+    isCounselor && assigneeFilter !== 'all' && ['Assignee', assignees.find(item => String(item.id) === String(assigneeFilter)) ? `${assignees.find(item => String(item.id) === String(assigneeFilter)).firstName} ${assignees.find(item => String(item.id) === String(assigneeFilter)).lastName}` : assigneeFilter, () => onAssigneeChange('all')],
+    isCounselor && dueStatusFilter !== 'all' && ['Deadline', dueStatusFilter.replaceAll('_', ' '), () => onDueStatusChange('all')],
+  ].filter(Boolean)
+
   return (
     <>
       <div className="mb-6">
-        <input
-          type="text"
-          placeholder="Search by title, description, student name, or ID..."
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-        />
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              placeholder="Search title, description, student, or ID..."
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full rounded-xl border border-gray-300 px-4 py-3 pr-10 focus:border-primary-500 focus:ring-2 focus:ring-primary-200"
+              aria-label="Search concerns"
+            />
+            {searchQuery && <button type="button" onClick={() => onSearchChange('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 text-sm font-bold leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Clear search">x</button>}
+          </div>
+          {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">Clear filters</button>}
+        </div>
       </div>
 
-      <div className={`grid grid-cols-1 ${hideStatusAndSort ? 'md:grid-cols-1' : 'md:grid-cols-4'} gap-4 mb-6`}>
+      {isCounselor && !hideStatusAndSort && <div className="mb-5 rounded-xl border border-primary-100 bg-primary-50/60 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-bold uppercase tracking-wide text-primary-800">Quick views</span>
+          {[
+            ['all', 'All active cases', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onDueStatusChange('all'); onSeverityChange('all'); onClassificationChange('all'); onAssigneeChange('all') }],
+            ['triage', 'Needs triage', () => { onSearchChange(''); onStatusChange('pending'); onCategoryChange('all'); onDueStatusChange('all'); onSeverityChange('all') }],
+            ['high', 'High-risk', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onSeverityChange('high_risk'); onDueStatusChange('all') }],
+            ['unassessed', 'Unassessed', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onSeverityChange('unassessed'); onDueStatusChange('all') }],
+            ['overdue', 'Overdue follow-ups', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onDueStatusChange('overdue') }],
+          ].map(([key, label, action]) => <button key={key} type="button" onClick={action} className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${activeQuickView === key ? 'border-primary-700 bg-primary-700 text-white' : 'border-primary-200 bg-white text-primary-800 hover:bg-primary-100'}`}>{label}{key !== 'all' && <span className="ml-1 opacity-80">({quickViewCounts[key] || 0})</span>}</button>)}
+        </div>
+      </div>}
+
+      {filterChips.length > 0 && <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
+        <span className="text-xs font-bold uppercase tracking-wide text-gray-500">Active filters</span>
+        {filterChips.map(([label, value, clear]) => <button key={`${label}-${value}`} type="button" onClick={clear} className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-800 hover:bg-primary-100">{label}: {value} <span className="ml-1">x</span></button>)}
+      </div>}
+
+      <details className="mb-6 rounded-xl border border-gray-200 bg-gray-50/70" open={filtersOpen} onToggle={event => setFiltersOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-gray-800 marker:hidden">
+          <span className="mr-2 inline-block text-primary-700">+</span> Advanced filters and sorting
+          <span className="ml-2 text-xs font-medium text-gray-500">Use these for precise case lists.</span>
+        </summary>
+        <div className="border-t border-gray-200 p-4">
+      <div className={`grid grid-cols-1 ${hideStatusAndSort ? 'md:grid-cols-1' : 'md:grid-cols-4'} gap-4`}>
         {!hideStatusAndSort && (
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Filter by Status</label>
@@ -31,9 +142,12 @@ const ConcernFilters = ({
               <option value="all">All Statuses</option>
               <option value="pending">Pending</option>
               <option value="read">Read</option>
+              <option value="in_progress">In progress (Read + In progress)</option>
               <option value="in_review">In Progress</option>
               <option value="resolved">Resolved</option>
-              {includeArchived && <option value="deleted">Archived</option>}
+              <option value="closed">Closed</option>
+              <option value="withdrawn">Withdrawn</option>
+              {includeArchived && <option value="archived">Records Archive</option>}
             </select>
           </div>
         )}
@@ -46,44 +160,71 @@ const ConcernFilters = ({
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
           >
             <option value="all">All Categories</option>
-            <option value="academic">Academic</option>
-            <option value="behavioral">Behavioral</option>
-            <option value="general">General</option>
-            <option value="safety">Safety</option>
-            <option value="other">Other</option>
+            {categories.map(category => (
+              <option key={category.key} value={category.key}>{category.label}</option>
+            ))}
           </select>
         </div>
 
         {!hideStatusAndSort && (
           <>
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">Sort By</label>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Sort concerns</label>
               <select
-                value={sortBy}
-                onChange={(e) => onSortByChange(e.target.value)}
+                value={`${sortBy}:${sortOrder}`}
+                onChange={(e) => { const [nextSort, nextOrder] = e.target.value.split(':'); onSortByChange(nextSort); onSortOrderChange(nextOrder) }}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
               >
-                <option value="created_at">Date Created</option>
-                <option value="updated_at">Last Updated</option>
-                <option value="status">Status</option>
-                <option value="category">Category</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">Order</label>
-              <select
-                value={sortOrder}
-                onChange={(e) => onSortOrderChange(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-              >
-                <option value="DESC">Newest First</option>
-                <option value="ASC">Oldest First</option>
+                <option value="created_at:DESC">Newest first</option>
+                <option value="created_at:ASC">Oldest first</option>
+                <option value="updated_at:DESC">Recently updated</option>
+                <option value="status:ASC">Status</option>
+                <option value="category:ASC">Category</option>
               </select>
             </div>
           </>
         )}
       </div>
+
+      {isCounselor && !hideStatusAndSort && (
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Severity</label>
+            <select value={severityFilter} onChange={e => onSeverityChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <option value="all">All severities</option>
+              <option value="unassessed">Unassessed</option>
+              <option value="general">General</option>
+              <option value="moderate">Moderate</option>
+              <option value="high_risk">High-Risk</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Classification</label>
+            <select value={classificationFilter} onChange={e => onClassificationChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <option value="all">All classifications</option>
+              {classifications.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Assignee</label>
+            <select value={assigneeFilter} onChange={e => onAssigneeChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <option value="all">All assignees</option>
+              {assignees.map(item => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Deadline</label>
+            <select value={dueStatusFilter} onChange={e => onDueStatusChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <option value="all">All deadlines</option>
+              <option value="overdue">Overdue</option>
+              <option value="due_soon">Due within 7 days</option>
+              <option value="no_deadline">No deadline</option>
+            </select>
+          </div>
+        </div>
+      )}
+        </div>
+      </details>
     </>
   )
 }

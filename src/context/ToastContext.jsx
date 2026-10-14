@@ -61,17 +61,19 @@ const ToastContainer = ({ toasts, onRemove }) => {
   if (toasts.length === 0) return null
 
   return (
-    <div className="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div className="fixed right-4 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 pointer-events-none sm:right-6 sm:top-6" aria-live="polite">
       {toasts.map(t => (
         <div
           key={t.id}
-          className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg border shadow-lg animate-slide-in ${BG_COLORS[t.type] || BG_COLORS.info}`}
+          role={t.type === 'error' ? 'alert' : 'status'}
+          className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg shadow-slate-900/10 animate-slide-in ${BG_COLORS[t.type] || BG_COLORS.info}`}
         >
           <div className="shrink-0 mt-0.5">{ICONS[t.type] || ICONS.info}</div>
           <p className="text-sm text-gray-800 flex-1">{t.message}</p>
           <button
             onClick={() => onRemove(t.id)}
-            className="shrink-0 text-gray-400 hover:text-gray-600"
+            className="shrink-0 rounded-md p-1 text-gray-400 hover:bg-white/60 hover:text-gray-700"
+            aria-label="Dismiss notification"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

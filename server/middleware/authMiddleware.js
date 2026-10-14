@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
-
-const JWT_SECRET = process.env.JWT_SECRET || "change-me";
+import { getJwtSecret } from "../config/security.js";
+import pool from "../config/db.js";
+import { hasPermission } from "../services/permissionService.js";
 
 export const authenticate = (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -8,8 +9,6 @@ export const authenticate = (req, res, next) => {
 
     if (authHeader && authHeader.startsWith("Bearer ")) {
         token = authHeader.split(" ")[1];
-    } else if (req.query.token) {
-        token = req.query.token;
     }
 
     if (!token) {
@@ -17,7 +16,7 @@ export const authenticate = (req, res, next) => {
     }
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
+        const decoded = jwt.verify(token, getJwtSecret());
         req.user = decoded;
         next();
     } catch (error) {
@@ -32,5 +31,18 @@ export const authorize = (roles = []) => {
         }
         return res.status(403).json({ message: "You are not allowed to perform this action." });
     };
+};
+
+export const authorizePermission = permission => async (req, res, next) => {
+    const conn = await pool.getConnection();
+    try {
+        if (await hasPermission(conn, req.user.role, permission)) return next();
+        return res.status(403).json({ message: "You are not allowed to perform this action." });
+    } catch (error) {
+        console.error("permission authorization error:", error);
+        return res.status(500).json({ message: "Unable to verify access permission." });
+    } finally {
+        conn.release();
+    }
 };
 

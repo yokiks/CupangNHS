@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { subscribeToAuthenticatedEvents } from '../utils/secureFiles'
 
 const STATUS_TEXT_COLORS = {
   pending: 'text-gray-800',
@@ -31,28 +32,24 @@ const NotificationFab = () => {
       refresh(false)
     }, 30000)
 
-    const token = localStorage.getItem('token')
-    let es = null
-    if (token) {
-      const baseUrl = (import.meta.env.VITE_API_BASE_URL || window.location.origin)
-      es = new EventSource(`${baseUrl}/api/concerns/events?token=${encodeURIComponent(token)}`)
-      es.addEventListener('notification:new', (e) => {
-        try {
-          const data = JSON.parse(e.data)
+    const unsubscribe = subscribeToAuthenticatedEvents({
+      handlers: {
+        'notification:new': (data) => {
           const local = {
             id: `sse-${Date.now()}-${Math.random().toString(36).slice(2)}`,
             message: data.message || 'Update',
+            urgent: Boolean(data.urgent),
+            urgentAlertId: data.urgentAlertId || null,
             read: false,
             createdAt: new Date().toISOString()
           }
           setNotifications(prev => [local, ...prev])
           setUnreadCount(prev => prev + 1)
-        } catch { /* ignore */ }
-      })
-      es.addEventListener('concern:statusUpdate', () => refresh(false))
-      es.addEventListener('concern:new', () => refresh(false))
-      es.onerror = () => { es.close() }
-    }
+        },
+        'concern:statusUpdate': () => refresh(false),
+        'concern:new': () => refresh(false),
+      },
+    })
 
     const onExternalRefresh = () => refresh(false)
     const onPush = (e) => {
@@ -70,7 +67,7 @@ const NotificationFab = () => {
     window.addEventListener('notifications:push', onPush)
     return () => {
       clearInterval(interval)
-      if (es) es.close()
+      unsubscribe()
       window.removeEventListener('notifications:refresh', onExternalRefresh)
       window.removeEventListener('notifications:push', onPush)
     }
@@ -158,12 +155,15 @@ const NotificationFab = () => {
                       onClick={() => {
                         if (!n.read) markAsRead(n.id)
                       }}
-                      className={`px-4 py-3 border-b border-gray-100 cursor-pointer transition ${!n.read ? 'bg-primary-50/60 hover:bg-primary-50' : 'hover:bg-gray-50'
+                      className={`px-4 py-3 border-b cursor-pointer transition ${n.urgent
+                        ? 'border-red-200 bg-red-50 hover:bg-red-100'
+                        : !n.read ? 'border-gray-100 bg-primary-50/60 hover:bg-primary-50' : 'border-gray-100 hover:bg-gray-50'
                         }`}
                     >
                       <div className="flex items-start gap-3">
-                        <div className={`mt-1 w-2.5 h-2.5 rounded-full ${n.read ? 'bg-gray-300' : 'bg-primary-500'}`} />
+                        <div className={`mt-1 w-2.5 h-2.5 rounded-full ${n.urgent ? 'bg-red-600' : n.read ? 'bg-gray-300' : 'bg-primary-500'}`} />
                         <div className="flex-1">
+                          {n.urgent && <span className="mb-1 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">URGENT</span>}
                           <p className={`text-sm ${STATUS_TEXT_COLORS[getNotificationStatus(n)]}`}>{n.message}</p>
                           <p className="text-[11px] text-gray-500 mt-1">
                             {new Date(n.createdAt).toLocaleString()}

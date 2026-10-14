@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
 import {
   createBrowserRouter,
@@ -7,22 +7,26 @@ import {
   Route,
 } from 'react-router-dom'
 import App from './App.jsx'
-import Home from './pages/Home'
-import About from './pages/About'
-import Concerns from './pages/Concerns'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import ForgotPassword from './pages/ForgotPassword'
-import ResetPassword from './pages/ResetPassword'
-import Dashboard from './pages/Dashboard'
-import StudentProfile from './pages/StudentProfile'
-import Revalidation from './pages/Revalidation'
-import SchoolYears from './pages/SchoolYears'
 import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import './index.css'
+
+// Keep the public shell small and load feature-heavy pages only when visited.
+// Dashboard and student-profile views include the largest concern-management
+// workspaces, so lazy loading them improves the first page load substantially.
+const Home = lazy(() => import('./pages/Home'))
+const About = lazy(() => import('./pages/About'))
+const Concerns = lazy(() => import('./pages/Concerns'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const StudentProfile = lazy(() => import('./pages/StudentProfile'))
+const Revalidation = lazy(() => import('./pages/Revalidation'))
+const SchoolYears = lazy(() => import('./pages/SchoolYears'))
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -110,7 +114,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AuthProvider>
       <ToastProvider>
-        <RouterProvider router={router} />
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-semibold text-primary-700">Loading Cupang System…</div>}>
+          <RouterProvider router={router} />
+        </Suspense>
       </ToastProvider>
     </AuthProvider>
   </React.StrictMode>,

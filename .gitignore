@@ -13,6 +13,7 @@ build/
 
 # Test results
 test-results/
+.playwright-mcp/
 
 # Database
 *.db

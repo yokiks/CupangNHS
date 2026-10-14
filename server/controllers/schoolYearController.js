@@ -425,7 +425,8 @@ export const getSchoolYearReport = async (req, res) => {
             const [concernRows] = await conn.query(
                 `SELECT c.id,
                         c.title,
-                        c.category,
+                        COALESCE(cc.\`key\`, CASE WHEN c.category = 'general' THEN 'general_legacy' ELSE c.category END) AS category,
+                        cc.label AS category_label,
                         c.status,
                         c.created_at,
                         c.school_year_id,
@@ -434,6 +435,7 @@ export const getSchoolYearReport = async (req, res) => {
                         u.lrn
                  FROM concerns c
                  JOIN users u ON c.user_id = u.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  WHERE ${concernWhere}
                  ORDER BY c.created_at DESC`,
                 concernParams
@@ -448,10 +450,12 @@ export const getSchoolYearReport = async (req, res) => {
             );
 
             const [concernCategoryRows] = await conn.query(
-                `SELECT c.category, COUNT(*) AS count
+                `SELECT COALESCE(cc.\`key\`, CASE WHEN c.category = 'general' THEN 'general_legacy' ELSE c.category END) AS category,
+                        COUNT(*) AS count
                  FROM concerns c
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  WHERE ${concernWhere}
-                 GROUP BY c.category`,
+                 GROUP BY COALESCE(cc.\`key\`, CASE WHEN c.category = 'general' THEN 'general_legacy' ELSE c.category END)`,
                 concernParams
             );
 
@@ -512,6 +516,7 @@ export const getSchoolYearReport = async (req, res) => {
                     id: row.id,
                     title: row.title,
                     category: row.category,
+                    categoryLabel: row.category_label || null,
                     status: row.status,
                     createdAt: row.created_at,
                     schoolYearLinked: Boolean(row.school_year_id),

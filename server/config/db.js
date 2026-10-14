@@ -23,3 +23,4 @@ const pool = mysql.createPool({
 
 export { knex };
 export default pool;
+export const closePool = () => pool.end();

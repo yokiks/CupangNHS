@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 
 const buildProofUrl = (req, storedName) => {
     if (!storedName) return null;
-    return `${req.protocol}://${req.get("host")}/uploads/${storedName}`;
+    return `/api/students/enrollment-files/${encodeURIComponent(storedName)}`;
 };
 
 const getExpectedNextGrade = (gradeLevel) => {

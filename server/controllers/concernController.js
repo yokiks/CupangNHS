@@ -2,11 +2,29 @@ import pool from "../config/db.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { broadcast, broadcastToRole, sendToUser } from "../services/sseManager.js";
+import { broadcastToRole, sendToUser } from "../services/sseManager.js";
 import { sendParentConcernNotificationEmail, isMailConfigured } from "../services/mailService.js";
+import { calculateDueState } from "../services/followUpReminderService.js";
+import { getConcernAccess } from "../services/concernAccess.js";
+import { findCategoryByKey } from "../services/policyMappingService.js";
+import { writeAuditEvent } from "../services/auditService.js";
+import { rolloutFeatures } from "../config/features.js";
+import {
+    createUrgentAlert,
+    parseSafetyResponses,
+    saveIntakeDetails,
+} from "../services/safetyGateService.js";
 
 const STATUS_FLOW = ["pending", "read", "in_review", "resolved"];
-const VALID_STATUS_FILTERS = [...STATUS_FLOW, "deleted"];
+const VALID_STATUS_FILTERS = [...STATUS_FLOW, "in_progress", "deleted"];
+const ALLOWED_STATUS_TRANSITIONS = {
+    pending: new Set(["read"]),
+    read: new Set(["in_review"]),
+    in_review: new Set(["resolved"]),
+    resolved: new Set(),
+    deleted: new Set(),
+};
+const INVOLVED_PERSON_ROLES = new Set(["affected_student", "alleged_respondent", "witness", "other"]);
 
 const normalizeAccountStatus = (status) => {
     if (!status) return "active";
@@ -20,8 +38,18 @@ const buildConcernResponse = (record) => {
         id: record.id,
         title: record.title,
         description: record.description,
-        category: record.category,
+        category: record.category_key || (record.category === "general" ? "general_legacy" : record.category),
+        categoryLabel: record.category_label || null,
+        categoryGroup: record.category_group_key
+            ? { key: record.category_group_key, label: record.category_group_label }
+            : null,
+        otherCategoryDetail: record.other_category_detail || null,
         status: record.status,
+        lifecycleStage: record.lifecycle_stage || null,
+        recordState: record.record_state || "active",
+        archivedAt: record.archived_at || null,
+        archiveReason: record.archive_reason || null,
+        legacyResolutionReviewRequired: Boolean(record.legacy_resolution_review_required),
         createdAt: record.created_at,
         updatedAt: record.updated_at,
         schoolYear: record.school_year_id
@@ -46,12 +74,53 @@ const buildConcernResponse = (record) => {
     if (record.concern_count !== undefined) {
         resp.concernCount = Number(record.concern_count);
     }
+    if (record.immediate_action_required !== undefined) {
+        resp.immediateActionRequired = Boolean(record.immediate_action_required);
+        resp.safetyGateTriggeredAt = record.safety_gate_triggered_at || null;
+        resp.urgentAlert = record.urgent_alert_id
+            ? {
+                  id: record.urgent_alert_id,
+                  acknowledged: Boolean(record.urgent_alert_acknowledged_at),
+                  acknowledgedAt: record.urgent_alert_acknowledged_at || null,
+              }
+            : null;
+    }
+    if (record.severity !== undefined) {
+        resp.assessment = record.severity
+            ? {
+                  severity: record.severity,
+                  confidentialityLevel: record.confidentiality_level,
+                  responseDueAt: record.response_due_at,
+                  assessedAt: record.assessed_at,
+              }
+            : null;
+        resp.activeAssignment = record.assignment_id
+            ? {
+                  id: record.assignment_id,
+                  assignedUserId: record.assigned_user_id,
+                  assignedUserName: `${record.assigned_first} ${record.assigned_last}`,
+                  assignedRole: record.assigned_role,
+                  assignedAt: record.assigned_at,
+              }
+            : null;
+    }
     return resp;
 };
 
 export const createConcern = async (req, res) => {
+    if (req.user.role === "student" && !rolloutFeatures().studentConcernIntake) {
+        return res.status(503).json({ message: "Student concern intake is temporarily unavailable during the controlled rollout. Contact the Guidance Office for urgent help." });
+    }
     try {
-        const { title, description, category } = req.body;
+        const {
+            title,
+            description,
+            category,
+            otherCategoryDetail,
+            incidentOccurredAt,
+            incidentLocation,
+            additionalInformation,
+        } = req.body;
 
         const connStatus = await pool.getConnection();
         let accountStatus;
@@ -77,37 +146,68 @@ export const createConcern = async (req, res) => {
             return res.status(403).json({ message: "You cannot submit concerns while your account is not active." });
         }
 
-        let involvedStudentIds = [];
-        if (req.body.involvedStudentIds) {
+        let involvedPersons = [];
+        const rawInvolvedPersons = req.body.involvedPersons || req.body.involvedStudentIds;
+        if (rawInvolvedPersons) {
             try {
-                involvedStudentIds = typeof req.body.involvedStudentIds === "string"
-                    ? JSON.parse(req.body.involvedStudentIds)
-                    : req.body.involvedStudentIds;
+                const parsed = typeof rawInvolvedPersons === "string"
+                    ? JSON.parse(rawInvolvedPersons)
+                    : rawInvolvedPersons;
+                if (!Array.isArray(parsed)) throw new Error("not an array");
+                involvedPersons = parsed.map((entry) => {
+                    const userId = Number(typeof entry === "object" ? entry.userId : entry);
+                    const submittedRole = typeof entry === "object" ? String(entry.role || "other") : "other";
+                    if (!Number.isInteger(userId) || userId <= 0 || !INVOLVED_PERSON_ROLES.has(submittedRole)) {
+                        throw new Error("invalid person");
+                    }
+                    return { userId, submittedRole };
+                });
             } catch {
-                return res.status(400).json({ message: "The involved-student selection is invalid." });
+                return res.status(400).json({ message: "The involved-person selection or role is invalid." });
             }
-
-            if (!Array.isArray(involvedStudentIds)) {
-                return res.status(400).json({ message: "The involved-student selection is invalid." });
-            }
-
-            const normalizedIds = involvedStudentIds.map(Number);
-            if (normalizedIds.some((id) => !Number.isInteger(id) || id <= 0)) {
-                return res.status(400).json({ message: "The involved-student selection is invalid." });
-            }
-            involvedStudentIds = [...new Set(normalizedIds)];
-
-            if (involvedStudentIds.includes(Number(req.user.id))) {
+            involvedPersons = [...new Map(involvedPersons.map((person) => [person.userId, person])).values()];
+            if (involvedPersons.some((person) => person.userId === Number(req.user.id))) {
                 return res.status(400).json({ message: "You cannot add yourself as an involved student." });
             }
         }
 
-        if (!title || !description) {
-            return res.status(400).json({ message: "Title and description are required." });
+        if (!title || !description || !category) {
+            return res.status(400).json({ message: "Title, description, and category are required." });
+        }
+
+        let safety;
+        try {
+            safety = parseSafetyResponses(req.body.safetyResponses);
+        } catch (error) {
+            return res.status(400).json({ message: error.message });
+        }
+
+        let normalizedIncidentOccurredAt = null;
+        if (incidentOccurredAt) {
+            const parsedDate = new Date(incidentOccurredAt);
+            if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() > Date.now() + 5 * 60 * 1000) {
+                return res.status(400).json({ message: "Incident date and time must be valid and cannot be in the future." });
+            }
+            normalizedIncidentOccurredAt = parsedDate;
+        }
+        const normalizedIncidentLocation = String(incidentLocation || "").trim();
+        const normalizedAdditionalInformation = String(additionalInformation || "").trim();
+        if (normalizedIncidentLocation.length > 255 || normalizedAdditionalInformation.length > 5000) {
+            return res.status(400).json({ message: "Incident details exceed the allowed length." });
         }
 
         const conn = await pool.getConnection();
+        let transactionStarted = false;
         try {
+            const selectedCategory = await findCategoryByKey(conn, String(category).trim(), { activeOnly: true });
+            if (!selectedCategory) {
+                return res.status(400).json({ message: "Select a valid active concern category." });
+            }
+            const normalizedOtherDetail = String(otherCategoryDetail || "").trim();
+            if (selectedCategory.requiresOtherDetail && !normalizedOtherDetail) {
+                return res.status(400).json({ message: "Please describe the type of concern when selecting Other." });
+            }
+
             const [activeYears] = await conn.query(
                 "SELECT id FROM school_years WHERE status = 'active' LIMIT 1"
             );
@@ -125,6 +225,7 @@ export const createConcern = async (req, res) => {
                 });
             }
 
+            const involvedStudentIds = involvedPersons.map((person) => person.userId);
             if (involvedStudentIds.length > 0) {
                 const [eligibleStudents] = await conn.query(
                     `SELECT id
@@ -144,11 +245,30 @@ export const createConcern = async (req, res) => {
                 }
             }
 
+            await conn.beginTransaction();
+            transactionStarted = true;
+
             const [result] = await conn.query(
-                `INSERT INTO concerns (user_id, school_year_id, title, description, category, status)
-                 VALUES (?, ?, ?, ?, ?, 'pending')`,
-                [req.user.id, activeSchoolYearId, title, description, category || "general"]
+                `INSERT INTO concerns
+                 (user_id, school_year_id, title, description, category, category_id, other_category_detail, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+                [
+                    req.user.id,
+                    activeSchoolYearId,
+                    title,
+                    description,
+                    selectedCategory.key,
+                    selectedCategory.id,
+                    normalizedOtherDetail || null,
+                ]
             );
+
+            await saveIntakeDetails(conn, result.insertId, {
+                incidentOccurredAt: normalizedIncidentOccurredAt,
+                incidentLocation: normalizedIncidentLocation || null,
+                additionalInformation: normalizedAdditionalInformation || null,
+                safety,
+            });
 
             await conn.query(
                 `INSERT INTO concern_status_history (concern_id, changed_by, old_status, new_status)
@@ -156,10 +276,10 @@ export const createConcern = async (req, res) => {
                 [result.insertId, req.user.id]
             );
 
-            if (involvedStudentIds.length > 0) {
-                const values = involvedStudentIds.map((uid) => [result.insertId, uid]);
+            if (involvedPersons.length > 0) {
+                const values = involvedPersons.map((person) => [result.insertId, person.userId, person.submittedRole]);
                 await conn.query(
-                    `INSERT IGNORE INTO concern_involved_students (concern_id, user_id) VALUES ?`,
+                    `INSERT IGNORE INTO concern_involved_students (concern_id, user_id, submitted_role) VALUES ?`,
                     [values]
                 );
             }
@@ -174,7 +294,7 @@ export const createConcern = async (req, res) => {
                 }
 
                 for (const f of files) {
-                    const ext = f.originalname.includes(".") ? `.${f.originalname.split(".").pop()}` : "";
+                    const ext = path.extname(f.originalname).toLowerCase();
                     const stored = `concern_${result.insertId}_${Date.now()}_${Math.random()
                         .toString(36)
                         .slice(2)}${ext}`;
@@ -189,9 +309,16 @@ export const createConcern = async (req, res) => {
             }
 
             const [rows] = await conn.query(
-                `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn
+                `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn,
+                        cc.\`key\` AS category_key, cc.label AS category_label,
+                        cc.group_key AS category_group_key, cc.group_label AS category_group_label,
+                        cid.immediate_action_required, cid.safety_gate_triggered_at,
+                        ua.id AS urgent_alert_id, ua.acknowledged_at AS urgent_alert_acknowledged_at
                  FROM concerns c
                  LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
+                 LEFT JOIN concern_intake_details cid ON c.id = cid.concern_id
+                 LEFT JOIN urgent_alerts ua ON c.id = ua.concern_id AND ua.alert_type = 'safety_gate'
                  JOIN users u ON c.user_id = u.id
                  WHERE c.id = ?`,
                 [result.insertId]
@@ -199,20 +326,57 @@ export const createConcern = async (req, res) => {
             const concern = buildConcernResponse(rows[0]);
 
             const [counselors] = await conn.query(
-                `SELECT id FROM users WHERE role = 'guidance_counselor'`
+                `SELECT id FROM users
+                 WHERE role = 'guidance_counselor'
+                   AND (account_status IS NULL OR account_status IN ('active', 'approved'))`
             );
-            const notifMsg = `New concern submitted: ${title}`;
+            if (counselors.length === 1) {
+                await conn.query(
+                    `INSERT INTO concern_assignments
+                     (concern_id, assigned_user_id, assigned_role, assigned_by, reason)
+                     VALUES (?, ?, 'guidance_counselor', ?, 'Automatically assigned to the only active guidance counselor.')`,
+                    [result.insertId, counselors[0].id, counselors[0].id]
+                );
+                await conn.query(
+                    `UPDATE concerns SET lifecycle_stage = 'triage', updated_at = NOW()
+                     WHERE id = ? AND lifecycle_stage = 'submitted'`,
+                    [result.insertId]
+                );
+            }
+            let urgentAlertId = null;
+            if (safety.immediateActionRequired) {
+                urgentAlertId = await createUrgentAlert(conn, result.insertId, safety.triggeringIndicators);
+                concern.urgentAlert = { id: urgentAlertId, acknowledged: false, acknowledgedAt: null };
+            }
+            const notifMsg = safety.immediateActionRequired
+                ? "Urgent safety alert: A new concern requires immediate authorized review."
+                : "A new student concern is ready for authorized review.";
             for (const c of counselors) {
                 await conn.query(
-                    `INSERT INTO notifications (user_id, concern_id, message, type) VALUES (?, ?, ?, 'info')`,
-                    [c.id, result.insertId, notifMsg]
+                    `INSERT INTO notifications (user_id, concern_id, urgent_alert_id, message, type)
+                     VALUES (?, ?, ?, ?, 'info')`,
+                    [c.id, result.insertId, urgentAlertId, notifMsg]
                 );
-                sendToUser(c.id, "notification:new", { message: notifMsg });
             }
 
-            broadcast("concern:new", concern);
+            await conn.commit();
+            transactionStarted = false;
+
+            for (const c of counselors) {
+                sendToUser(c.id, "notification:new", {
+                    message: notifMsg,
+                    concernId: result.insertId,
+                    urgentAlertId,
+                    urgent: Boolean(urgentAlertId),
+                });
+            }
+
+            broadcastToRole("guidance_counselor", "concern:new", concern);
 
             return res.status(201).json(concern);
+        } catch (error) {
+            if (transactionStarted) await conn.rollback();
+            throw error;
         } finally {
             conn.release();
         }
@@ -224,39 +388,112 @@ export const createConcern = async (req, res) => {
 
 export const getConcerns = async (req, res) => {
     try {
-        const { status, category, sortBy = "created_at", sortOrder = "DESC" } = req.query;
+        const {
+            status,
+            category,
+            severity,
+            classification,
+            assigneeId,
+            dueStatus,
+            lifecycleStage,
+            archiveState,
+            sortBy = "created_at",
+            sortOrder = "DESC",
+        } = req.query;
         const conn = await pool.getConnection();
         try {
             const params = [];
             const isCounselor = req.user.role === "guidance_counselor";
             let query = isCounselor
                 ? `SELECT c.*, u.first_name, u.last_name, u.lrn,
-                          sy.label AS school_year_label,
-                          (SELECT COUNT(*) FROM concerns c2 WHERE c2.user_id = c.user_id) AS concern_count
-                   FROM concerns c 
-                   LEFT JOIN school_years sy ON c.school_year_id = sy.id
-                   JOIN users u ON c.user_id = u.id 
-                   WHERE 1=1`
-                : `SELECT c.*, sy.label AS school_year_label
+                           sy.label AS school_year_label,
+                           cc.\`key\` AS category_key, cc.label AS category_label,
+                           cc.group_key AS category_group_key, cc.group_label AS category_group_label,
+                           cid.immediate_action_required, cid.safety_gate_triggered_at,
+                           ua.id AS urgent_alert_id, ua.acknowledged_at AS urgent_alert_acknowledged_at,
+                           ca.severity, ca.confidentiality_level, ca.response_due_at, ca.assessed_at,
+                           cass.id AS assignment_id, cass.assigned_user_id, cass.assigned_role, cass.assigned_at,
+                           assignee.first_name AS assigned_first, assignee.last_name AS assigned_last,
+                           (SELECT COUNT(*) FROM concerns c2 WHERE c2.user_id = c.user_id) AS concern_count
+                    FROM concerns c
+                    LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                    LEFT JOIN concern_categories cc ON c.category_id = cc.id
+                    LEFT JOIN concern_intake_details cid ON c.id = cid.concern_id
+                    LEFT JOIN urgent_alerts ua ON c.id = ua.concern_id AND ua.alert_type = 'safety_gate'
+                    LEFT JOIN concern_assessments ca ON c.id = ca.concern_id
+                    LEFT JOIN concern_assignments cass ON cass.id = (
+                        SELECT ca2.id FROM concern_assignments ca2
+                        WHERE ca2.concern_id = c.id AND ca2.ended_at IS NULL
+                        ORDER BY ca2.assigned_at DESC, ca2.id DESC LIMIT 1
+                    )
+                    LEFT JOIN users assignee ON cass.assigned_user_id = assignee.id
+                    JOIN users u ON c.user_id = u.id
+                    WHERE 1=1`
+                : `SELECT c.*, sy.label AS school_year_label,
+                          cc.\`key\` AS category_key, cc.label AS category_label,
+                          cc.group_key AS category_group_key, cc.group_label AS category_group_label
                    FROM concerns c
                    LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                   LEFT JOIN concern_categories cc ON c.category_id = cc.id
                    WHERE c.user_id = ?`;
 
             if (!isCounselor) {
                 params.push(req.user.id);
             }
 
-            if (status && VALID_STATUS_FILTERS.includes(status)) {
-                query += " AND c.status = ?";
-                params.push(status);
-            } else {
-                query += " AND c.status != 'deleted'";
+            // Counselors work in separate active/archive queues. Students, however,
+            // must retain read-only visibility of their own resolved cases even after
+            // records management moves them to the archive. Allow an explicit student
+            // archive filter, but do not hide archived history from the default list.
+            if (isCounselor) {
+                const requestedArchiveState = archiveState === "archived" || status === "deleted" ? "archived" : "active";
+                query += " AND c.record_state = ?";
+                params.push(requestedArchiveState);
+            } else if (archiveState === "archived" || archiveState === "active") {
+                query += " AND c.record_state = ?";
+                params.push(archiveState);
+            }
+
+            if (status && status !== "deleted" && VALID_STATUS_FILTERS.includes(status)) {
+                if (status === "in_progress") {
+                    query += " AND c.status IN (?, ?)";
+                    params.push("read", "in_review");
+                } else {
+                    query += " AND c.status = ?";
+                    params.push(status);
+                }
+            }
+
+            if (isCounselor && lifecycleStage && ["submitted", "triage", "assessed", "active_intervention", "referred", "follow_up", "closure_review", "closed", "withdrawn"].includes(lifecycleStage)) {
+                query += " AND c.lifecycle_stage = ?";
+                params.push(lifecycleStage);
             }
 
             if (category) {
-                query += " AND c.category = ?";
-                params.push(category);
+                query += " AND (cc.`key` = ? OR (c.category_id IS NULL AND c.category = ?))";
+                params.push(category, category === "general_legacy" ? "general" : category);
             }
+
+            if (isCounselor && severity && ["general", "moderate", "high_risk", "unassessed"].includes(severity)) {
+                query += severity === "unassessed" ? " AND ca.id IS NULL" : " AND ca.severity = ?";
+                if (severity !== "unassessed") params.push(severity);
+            }
+            if (isCounselor && classification) {
+                query += ` AND EXISTS (
+                    SELECT 1 FROM concern_special_classifications csc
+                    JOIN special_classifications sc ON csc.classification_id = sc.id
+                    WHERE csc.concern_id = c.id AND csc.active = 1 AND sc.\`key\` = ?
+                )`;
+                params.push(classification);
+            }
+            const normalizedAssigneeId = Number(assigneeId);
+            if (isCounselor && Number.isInteger(normalizedAssigneeId) && normalizedAssigneeId > 0) {
+                query += " AND cass.assigned_user_id = ?";
+                params.push(normalizedAssigneeId);
+            }
+            if (isCounselor && dueStatus === "overdue") query += " AND ca.response_due_at < NOW()";
+            if (isCounselor && dueStatus === "due_soon") query += " AND ca.response_due_at BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 7 DAY)";
+            if (isCounselor && dueStatus === "no_deadline") query += " AND ca.response_due_at IS NULL";
 
             const sortableColumns = ["created_at", "updated_at", "status", "category"];
             const column = sortableColumns.includes(sortBy) ? sortBy : "created_at";
@@ -269,13 +506,30 @@ export const getConcerns = async (req, res) => {
             if (isCounselor && concerns.length > 0) {
                 const concernIds = concerns.map((c) => c.id);
                 const [involvedRows] = await conn.query(
-                    `SELECT cis.concern_id, u.id, u.first_name, u.last_name, u.lrn
+                    `SELECT cis.concern_id, cis.submitted_role, cis.confirmed_role,
+                            u.id, u.first_name, u.last_name, u.lrn
                      FROM concern_involved_students cis
                      JOIN users u ON cis.user_id = u.id
                      WHERE cis.concern_id IN (?)`,
                     [concernIds]
                 );
+                const [caseClassificationRows] = await conn.query(
+                    `SELECT csc.concern_id, sc.\`key\`, sc.label
+                     FROM concern_special_classifications csc
+                     JOIN special_classifications sc ON csc.classification_id = sc.id
+                     WHERE csc.concern_id IN (?) AND csc.active = 1
+                     ORDER BY sc.id`,
+                    [concernIds]
+                );
+                const [followUpRows] = await conn.query(
+                    `SELECT fu.* FROM concern_follow_ups fu
+                     WHERE fu.concern_id IN (?) AND fu.status IN ('scheduled','due')
+                     ORDER BY fu.due_at IS NULL, fu.due_at, fu.id`,
+                    [concernIds]
+                );
                 const involvedMap = {};
+                const caseClassificationMap = {};
+                const nextFollowUpMap = {};
                 for (const r of involvedRows) {
                     if (!involvedMap[r.concern_id]) involvedMap[r.concern_id] = [];
                     involvedMap[r.concern_id].push({
@@ -283,10 +537,29 @@ export const getConcerns = async (req, res) => {
                         firstName: r.first_name,
                         lastName: r.last_name,
                         lrn: r.lrn,
+                        submittedRole: r.submitted_role,
+                        confirmedRole: r.confirmed_role,
                     });
+                }
+                for (const row of caseClassificationRows) {
+                    if (!caseClassificationMap[row.concern_id]) caseClassificationMap[row.concern_id] = [];
+                    caseClassificationMap[row.concern_id].push({ key: row.key, label: row.label });
+                }
+                for (const row of followUpRows) {
+                    if (!nextFollowUpMap[row.concern_id]) {
+                        nextFollowUpMap[row.concern_id] = {
+                            id: row.id,
+                            dueAt: row.due_at,
+                            contactType: row.contact_type,
+                            dueState: calculateDueState(row),
+                            legacyRequirement: Boolean(row.legacy_requirement),
+                        };
+                    }
                 }
                 for (const c of concerns) {
                     c.involvedStudents = involvedMap[c.id] || [];
+                    c.classifications = caseClassificationMap[c.id] || [];
+                    c.nextFollowUp = nextFollowUpMap[c.id] || null;
                 }
             }
 
@@ -315,6 +588,9 @@ export const updateConcernStatus = async (req, res) => {
         if (!STATUS_FLOW.includes(status)) {
             return res.status(400).json({ message: "Invalid status value." });
         }
+        if (status === "resolved") {
+            return res.status(409).json({ message: "Use the controlled closure workflow to close a concern." });
+        }
 
         const conn = await pool.getConnection();
         try {
@@ -332,6 +608,12 @@ export const updateConcernStatus = async (req, res) => {
 
             const concern = concerns[0];
             const oldStatus = concern.status;
+
+            if (!ALLOWED_STATUS_TRANSITIONS[oldStatus]?.has(status)) {
+                return res.status(409).json({
+                    message: `Concern status cannot move from ${oldStatus} to ${status}.`,
+                });
+            }
 
             await conn.query(
                 "UPDATE concerns SET status = ?, updated_at = NOW() WHERE id = ?",
@@ -366,14 +648,17 @@ export const updateConcernStatus = async (req, res) => {
             for (const row of involvedRows) {
                 await conn.query(
                     `INSERT INTO notifications (user_id, concern_id, message, type) VALUES (?, ?, ?, 'status_update')`,
-                    [row.user_id, id, `You are involved in: ${concern.title} — ${statusMessages[status]}`]
+                    [row.user_id, id, `A concern in which you are listed has a status update: ${statusMessages[status]}`]
                 );
             }
 
             const [updatedRows] = await conn.query(
-                `SELECT c.*, sy.label AS school_year_label
+                `SELECT c.*, sy.label AS school_year_label,
+                        cc.\`key\` AS category_key, cc.label AS category_label,
+                        cc.group_key AS category_group_key, cc.group_label AS category_group_label
                  FROM concerns c
                  LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  WHERE c.id = ?`,
                 [id]
             );
@@ -381,7 +666,7 @@ export const updateConcernStatus = async (req, res) => {
 
             const ssePayload = { concernId: Number(id), newStatus: status, updatedAt: updated.updatedAt };
             sendToUser(concern.user_id, "concern:statusUpdate", ssePayload);
-            broadcast("concern:statusUpdate", ssePayload);
+            broadcastToRole("guidance_counselor", "concern:statusUpdate", ssePayload);
             sendToUser(concern.user_id, "notification:new", {
                 message: `${concern.title} — ${statusMessages[status]}`,
             });
@@ -389,7 +674,7 @@ export const updateConcernStatus = async (req, res) => {
             for (const row of involvedRows) {
                 sendToUser(row.user_id, "concern:statusUpdate", ssePayload);
                 sendToUser(row.user_id, "notification:new", {
-                    message: `You are involved in: ${concern.title} — ${statusMessages[status]}`,
+                    message: `A concern in which you are listed has a status update: ${statusMessages[status]}`,
                 });
             }
 
@@ -404,6 +689,9 @@ export const updateConcernStatus = async (req, res) => {
 };
 
 export const deleteConcern = async (req, res) => {
+    if (req.user) {
+        return res.status(410).json({ message: "Legacy delete/archive is disabled. Complete the lifecycle and use the records archive action." });
+    }
     try {
         const { id } = req.params;
         const conn = await pool.getConnection();
@@ -411,10 +699,6 @@ export const deleteConcern = async (req, res) => {
             const [rows] = await conn.query("SELECT user_id, status FROM concerns WHERE id = ?", [id]);
             if (!rows.length) {
                 return res.status(404).json({ message: "Concern not found." });
-            }
-
-            if (req.user.role !== "guidance_counselor" && rows[0].user_id !== req.user.id) {
-                return res.status(403).json({ message: "You cannot delete this concern." });
             }
 
             if (rows[0].status === "deleted") {
@@ -428,7 +712,9 @@ export const deleteConcern = async (req, res) => {
                 [id, req.user.id, rows[0].status]
             );
 
-            broadcast("concern:deleted", { concernId: Number(id) });
+            const deletedPayload = { concernId: Number(id) };
+            broadcastToRole("guidance_counselor", "concern:deleted", deletedPayload);
+            sendToUser(rows[0].user_id, "concern:deleted", deletedPayload);
 
             return res.json({ message: "Concern deleted." });
         } finally {
@@ -437,6 +723,174 @@ export const deleteConcern = async (req, res) => {
     } catch (error) {
         console.error("deleteConcern error:", error);
         return res.status(500).json({ message: "Unable to delete concern." });
+    }
+};
+
+export const getUrgentAlerts = async (req, res) => {
+    try {
+        const { acknowledged = "all" } = req.query;
+        const conn = await pool.getConnection();
+        try {
+            let query = `SELECT ua.id, ua.concern_id, ua.alert_type, ua.recipient_role,
+                                ua.triggering_indicators, ua.alerted_at, ua.acknowledged_at,
+                                ua.initial_action, ua.acknowledged_by,
+                                c.title, c.status,
+                                u.first_name, u.last_name,
+                                ack.first_name AS acknowledged_by_first,
+                                ack.last_name AS acknowledged_by_last
+                         FROM urgent_alerts ua
+                         JOIN concerns c ON ua.concern_id = c.id
+                         JOIN users u ON c.user_id = u.id
+                         LEFT JOIN users ack ON ua.acknowledged_by = ack.id
+                         WHERE ua.recipient_role = 'guidance_counselor'`;
+            if (acknowledged === "true") query += " AND ua.acknowledged_at IS NOT NULL";
+            if (acknowledged === "false") query += " AND ua.acknowledged_at IS NULL";
+            query += " ORDER BY ua.alerted_at DESC";
+            const [rows] = await conn.query(query);
+            return res.json(rows.map((row) => ({
+                id: row.id,
+                concernId: row.concern_id,
+                alertType: row.alert_type,
+                recipientRole: row.recipient_role,
+                triggeringIndicators: JSON.parse(row.triggering_indicators || "[]"),
+                alertedAt: row.alerted_at,
+                acknowledgedAt: row.acknowledged_at,
+                acknowledgedBy: row.acknowledged_by
+                    ? {
+                          id: row.acknowledged_by,
+                          name: `${row.acknowledged_by_first} ${row.acknowledged_by_last}`,
+                      }
+                    : null,
+                initialAction: row.initial_action,
+                concern: {
+                    title: row.title,
+                    status: row.status,
+                    studentName: `${row.first_name} ${row.last_name}`,
+                },
+            })));
+        } finally {
+            conn.release();
+        }
+    } catch (error) {
+        console.error("getUrgentAlerts error:", error);
+        return res.status(500).json({ message: "Unable to fetch urgent alerts." });
+    }
+};
+
+export const acknowledgeUrgentAlert = async (req, res) => {
+    try {
+        const alertId = Number(req.params.alertId);
+        const initialAction = String(req.body.initialAction || "").trim();
+        if (!Number.isInteger(alertId) || alertId <= 0) {
+            return res.status(400).json({ message: "Invalid urgent alert." });
+        }
+        if (!initialAction || initialAction.length > 5000) {
+            return res.status(400).json({ message: "Record the initial action taken before acknowledging the alert." });
+        }
+
+        const conn = await pool.getConnection();
+        try {
+            const [alerts] = await conn.query(
+                `SELECT id, concern_id, acknowledged_by, acknowledged_at, initial_action
+                 FROM urgent_alerts
+                 WHERE id = ? AND recipient_role = 'guidance_counselor' LIMIT 1`,
+                [alertId]
+            );
+            if (!alerts.length) return res.status(404).json({ message: "Urgent alert not found." });
+            if (alerts[0].acknowledged_at) {
+                return res.json({
+                    id: alerts[0].id,
+                    concernId: alerts[0].concern_id,
+                    acknowledged: true,
+                    acknowledgedAt: alerts[0].acknowledged_at,
+                    acknowledgedBy: alerts[0].acknowledged_by,
+                    initialAction: alerts[0].initial_action,
+                });
+            }
+
+            await conn.query(
+                `UPDATE urgent_alerts
+                 SET acknowledged_by = ?, acknowledged_at = NOW(), initial_action = ?, updated_at = NOW()
+                 WHERE id = ? AND acknowledged_at IS NULL`,
+                [req.user.id, initialAction, alertId]
+            );
+            const [updatedRows] = await conn.query(
+                "SELECT id, concern_id, acknowledged_by, acknowledged_at, initial_action FROM urgent_alerts WHERE id = ?",
+                [alertId]
+            );
+            const updated = updatedRows[0];
+            broadcastToRole("guidance_counselor", "urgent-alert:acknowledged", {
+                alertId: updated.id,
+                concernId: updated.concern_id,
+                acknowledgedAt: updated.acknowledged_at,
+            });
+            return res.json({
+                id: updated.id,
+                concernId: updated.concern_id,
+                acknowledged: true,
+                acknowledgedAt: updated.acknowledged_at,
+                acknowledgedBy: updated.acknowledged_by,
+                initialAction: updated.initial_action,
+            });
+        } finally {
+            conn.release();
+        }
+    } catch (error) {
+        console.error("acknowledgeUrgentAlert error:", error);
+        return res.status(500).json({ message: "Unable to acknowledge urgent alert." });
+    }
+};
+
+export const downloadConcernAttachment = async (req, res) => {
+    const { id, attachmentId } = req.params;
+    const conn = await pool.getConnection();
+
+    try {
+        const access = await getConcernAccess(conn, id, req.user);
+        if (!access.exists) {
+            return res.status(404).json({ message: "Concern not found." });
+        }
+        if (!access.authorized) {
+            return res.status(403).json({ message: "You are not allowed to access this concern." });
+        }
+        if (!["student", "guidance_counselor"].includes(req.user.role)) {
+            return res.status(403).json({ message: "Attachment access is not included in this assigned scope." });
+        }
+
+        const [files] = await conn.query(
+            `SELECT id, original_name, stored_name, mime_type, scan_status
+             FROM concern_attachments
+             WHERE id = ? AND concern_id = ?
+             LIMIT 1`,
+            [attachmentId, id]
+        );
+        if (!files.length) {
+            return res.status(404).json({ message: "Attachment not found." });
+        }
+
+        const file = files[0];
+        if (file.scan_status === "blocked") {
+            return res.status(423).json({ message: "This attachment is blocked." });
+        }
+
+        const __filename = fileURLToPath(import.meta.url);
+        const __dirname = path.dirname(__filename);
+        const uploadsDirectory = path.resolve(__dirname, "..", "uploads");
+        const filePath = path.resolve(uploadsDirectory, path.basename(file.stored_name));
+        if (!filePath.startsWith(`${uploadsDirectory}${path.sep}`) || !fs.existsSync(filePath)) {
+            return res.status(404).json({ message: "Attachment file not found." });
+        }
+
+        res.setHeader("Content-Type", file.mime_type || "application/octet-stream");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        await writeAuditEvent({ conn, req, concernId: id, eventType: "attachment_download", entityType: "concern_attachment", entityId: attachmentId, metadata: { scanStatus: file.scan_status || "not_scanned" } });
+        return res.download(filePath, path.basename(file.original_name));
+    } catch (error) {
+        console.error("downloadConcernAttachment error:", error);
+        return res.status(500).json({ message: "Unable to download attachment." });
+    } finally {
+        conn.release();
     }
 };
 
@@ -492,9 +946,12 @@ export const restoreConcern = async (req, res) => {
             );
 
             const [updatedRows] = await conn.query(
-                `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn
+                `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn,
+                        cc.\`key\` AS category_key, cc.label AS category_label,
+                        cc.group_key AS category_group_key, cc.group_label AS category_group_label
                  FROM concerns c
                  LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  JOIN users u ON c.user_id = u.id
                  WHERE c.id = ?`,
                 [id]
@@ -506,7 +963,7 @@ export const restoreConcern = async (req, res) => {
             sendToUser(concern.user_id, "notification:new", {
                 message: `${concern.title} — Your archived concern has been restored to ${restoreLabel}.`,
             });
-            broadcast("concern:statusUpdate", ssePayload);
+            broadcastToRole("guidance_counselor", "concern:statusUpdate", ssePayload);
 
             return res.json({
                 message: `Concern restored to ${restoreLabel}.`,
@@ -527,9 +984,12 @@ export const generateConcernReport = async (req, res) => {
         const conn = await pool.getConnection();
         try {
             const params = [];
-            let query = `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn 
+            let query = `SELECT c.*, sy.label AS school_year_label, u.first_name, u.last_name, u.lrn,
+                                cc.\`key\` AS category_key, cc.label AS category_label,
+                                cc.group_key AS category_group_key, cc.group_label AS category_group_label
                          FROM concerns c 
                          LEFT JOIN school_years sy ON c.school_year_id = sy.id
+                         LEFT JOIN concern_categories cc ON c.category_id = cc.id
                          JOIN users u ON c.user_id = u.id 
                          WHERE 1=1`;
 
@@ -549,8 +1009,8 @@ export const generateConcernReport = async (req, res) => {
             }
 
             if (category) {
-                query += " AND c.category = ?";
-                params.push(category);
+                query += " AND (cc.`key` = ? OR (c.category_id IS NULL AND c.category = ?))";
+                params.push(category, category === "general_legacy" ? "general" : category);
             }
 
             query += " ORDER BY c.created_at DESC";
@@ -567,7 +1027,16 @@ export const generateConcernReport = async (req, res) => {
                      WHERE cis.concern_id IN (?)`,
                     [concernIds]
                 );
+                const [classificationRows] = await conn.query(
+                    `SELECT csc.concern_id, sc.\`key\`, sc.label
+                     FROM concern_special_classifications csc
+                     JOIN special_classifications sc ON csc.classification_id = sc.id
+                     WHERE csc.concern_id IN (?) AND csc.active = 1
+                     ORDER BY sc.id`,
+                    [concernIds]
+                );
                 const involvedMap = {};
+                const classificationMap = {};
                 for (const r of involvedRows) {
                     if (!involvedMap[r.concern_id]) involvedMap[r.concern_id] = [];
                     involvedMap[r.concern_id].push({
@@ -577,8 +1046,13 @@ export const generateConcernReport = async (req, res) => {
                         lrn: r.lrn,
                     });
                 }
+                for (const row of classificationRows) {
+                    if (!classificationMap[row.concern_id]) classificationMap[row.concern_id] = [];
+                    classificationMap[row.concern_id].push({ key: row.key, label: row.label });
+                }
                 for (const c of concerns) {
                     c.involvedStudents = involvedMap[c.id] || [];
+                    c.classifications = classificationMap[c.id] || [];
                 }
             }
 
@@ -589,7 +1063,8 @@ export const generateConcernReport = async (req, res) => {
                     return acc;
                 }, {}),
                 byCategory: rows.reduce((acc, row) => {
-                    acc[row.category] = (acc[row.category] || 0) + 1;
+                    const categoryKey = row.category_key || (row.category === "general" ? "general_legacy" : row.category);
+                    acc[categoryKey] = (acc[categoryKey] || 0) + 1;
                     return acc;
                 }, {}),
             };
@@ -700,10 +1175,11 @@ export const notifyParent = async (req, res) => {
         const conn = await pool.getConnection();
         try {
             const [rows] = await conn.query(
-                `SELECT c.title, c.category, c.status,
+                `SELECT c.title, c.category, c.status, cc.label AS category_label,
                         u.first_name, u.last_name, u.parent_email, u.parent_name
                  FROM concerns c
                  JOIN users u ON c.user_id = u.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  WHERE c.id = ?`,
                 [id]
             );
@@ -729,7 +1205,7 @@ export const notifyParent = async (req, res) => {
                 parentName: concern.parent_name || "Parent/Guardian",
                 studentName: `${concern.first_name} ${concern.last_name}`,
                 concernTitle: concern.title,
-                concernCategory: concern.category,
+                concernCategory: concern.category_label || concern.category,
                 counselorName,
             });
 
@@ -761,7 +1237,7 @@ export const notifyParent = async (req, res) => {
                         parentName: inv.parent_name || "Parent/Guardian",
                         studentName: `${inv.first_name} ${inv.last_name}`,
                         concernTitle: concern.title,
-                        concernCategory: concern.category,
+                        concernCategory: concern.category_label || concern.category,
                         counselorName,
                     });
                     notifiedParents.push({ studentName: `${inv.first_name} ${inv.last_name}`, email: inv.parent_email });

@@ -7,6 +7,7 @@ import {
     createTestStudent,
     createTestCounselor,
     cleanAllTables,
+    SAFE_SAFETY_RESPONSES,
 } from "../helpers.js";
 
 const request = supertest(app);
@@ -36,8 +37,9 @@ beforeAll(async () => {
             .send({
                 title: `Flag Test ${i} ${Date.now()}`,
                 description: `Concern number ${i}`,
-                category: "general",
+                category: "academic",
                 involvedStudentIds: [involvedStudent.user.id],
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         createdConcernIds.push(result.body.id);
     }

@@ -34,7 +34,7 @@ export function broadcast(event, data) {
     }
 }
 
-export function broadcastToRole(role, event, data, pool) {
+export function broadcastToRole(role, event, data) {
     for (const [userId, set] of clients) {
         for (const res of set) {
             if (res._sseRole === role) send(res, event, data);

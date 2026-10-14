@@ -20,6 +20,7 @@ export default defineConfig({
             timeout: 30000,
             reuseExistingServer: false,
             env: {
+                NODE_ENV: "test",
                 PORT: "5100",
                 DB_NAME: "cupangnhs_test",
                 JWT_SECRET: "test-secret",

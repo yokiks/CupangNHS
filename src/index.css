@@ -3,8 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+
   body {
-    @apply font-sans antialiased;
+    @apply bg-slate-50 font-sans antialiased text-slate-800;
+    text-rendering: optimizeLegibility;
   }
   
   /* Optimize scrolling performance */
@@ -15,6 +20,36 @@
   
   html {
     scroll-behavior: smooth;
+  }
+
+  ::selection {
+    @apply bg-primary-200 text-primary-900;
+  }
+
+  button, a, input, select, textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
+    @apply outline-none ring-2 ring-primary-500 ring-offset-2;
+  }
+
+  input::placeholder, textarea::placeholder {
+    @apply text-slate-400;
+  }
+}
+
+@layer components {
+  .app-card {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+  }
+
+  .section-heading {
+    @apply text-xs font-bold uppercase tracking-[0.16em] text-primary-700;
+  }
+
+  .subtle-divider {
+    @apply border-slate-200;
   }
 }
 
@@ -68,6 +103,21 @@
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

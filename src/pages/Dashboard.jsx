@@ -14,6 +14,7 @@ import RevalidationReview from '../components/registrations/RevalidationReview'
 import StudentAccountManager from '../components/registrations/StudentAccountManager'
 import { openPrintableReport, openOverallReport } from '../components/concerns/ConcernReport'
 import axios from 'axios'
+import SpecializedOperationsDashboard from '../components/concerns/SpecializedOperationsDashboard'
 
 const STATUS_LABELS = {
   active: 'Active',
@@ -61,6 +62,7 @@ const Dashboard = () => {
   const [draggingPhoto, setDraggingPhoto] = useState(false)
 
   const isCounselor = user?.role === 'guidance_counselor'
+  const isSpecializedProfessional = user?.role && !['student', 'guidance_counselor'].includes(user.role)
 
   useEffect(() => {
     if (user?.role !== 'student') return
@@ -86,14 +88,16 @@ const Dashboard = () => {
 
   const handleViewReport = useCallback((concern, isDeletedView = false) => {
     setReviewConcernId(concern.id)
-    setReviewConcernDeleted(concern.status === 'deleted' || isDeletedView)
-  }, [])
+    setReviewConcernDeleted(!isCounselor && (concern.status === 'deleted' || concern.recordState === 'archived' || isDeletedView))
+  }, [isCounselor])
 
   const handleGenerateOverallReport = useCallback(async () => {
     setGeneratingReport(true)
     try {
       const res = await axios.get('/api/concerns/report')
-      openOverallReport(res.data)
+      if (!openOverallReport(res.data)) {
+        showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
+      }
     } catch {
       showToast('Failed to generate report. Please try again.', 'error')
     } finally {
@@ -101,9 +105,17 @@ const Dashboard = () => {
     }
   }, [showToast])
 
-  const handlePrintReport = useCallback((data) => {
-    openPrintableReport(data, `${user?.firstName || ''} ${user?.lastName || ''}`)
-  }, [user])
+  const handlePrintReport = useCallback(async (data) => {
+    try {
+      await axios.post(`/api/governance/cases/${data.concern.id}/client-event`, { eventType: 'case_print' })
+    } catch {
+      showToast('The report could not be opened because its audit event was not recorded.', 'error')
+      return
+    }
+    if (!openPrintableReport(data, `${user?.firstName || ''} ${user?.lastName || ''}`)) {
+      showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
+    }
+  }, [showToast, user])
 
   const prepareProfilePhoto = (file) => {
     if (!file) return
@@ -215,10 +227,10 @@ const Dashboard = () => {
       <main className="flex-grow container mx-auto px-4 py-8 md:py-12">
         <div className="mb-8">
           <h1 className="text-3xl md:text-4xl font-bold text-primary-600 mb-2">
-            {isCounselor ? `Welcome, ${user?.firstName} ${user?.lastName}!` : 'Submit and track your concerns'}
+            {user?.role !== 'student' ? `Welcome, ${user?.firstName} ${user?.lastName}!` : 'Submit and track your concerns'}
           </h1>
           <p className="text-gray-600">
-            {isCounselor ? 'Manage student concerns' : 'Manage your student profile and concern submissions'}
+            {isCounselor ? 'Manage student concerns' : isSpecializedProfessional ? 'Work within your assigned role and case access' : 'Manage your student profile and concern submissions'}
           </p>
         </div>
 
@@ -356,6 +368,13 @@ const Dashboard = () => {
 
         {isCounselor && (
           <>
+            <div className="mb-4 flex items-end justify-between gap-3 border-b border-gray-200 pb-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">Administration</p>
+                <h2 className="mt-1 text-xl font-bold text-gray-900">Account and enrollment review</h2>
+              </div>
+              <p className="hidden max-w-sm text-right text-xs text-gray-500 md:block">Review access requests here before working through the concern queue.</p>
+            </div>
             <div className="mb-8">
               <PendingRegistrations refreshKey={pendingRegistrationRefreshKey} />
             </div>
@@ -379,13 +398,17 @@ const Dashboard = () => {
           </>
         )}
 
-        <ConcernList
-          isCounselor={isCounselor}
-          onViewReport={handleViewReport}
-          onGenerateOverallReport={handleGenerateOverallReport}
-          generatingReport={generatingReport}
-          refreshKey={refreshKey}
-        />
+        {isSpecializedProfessional ? (
+          <SpecializedOperationsDashboard />
+        ) : (
+          <ConcernList
+            isCounselor={isCounselor}
+            onViewReport={handleViewReport}
+            onGenerateOverallReport={handleGenerateOverallReport}
+            generatingReport={generatingReport}
+            refreshKey={refreshKey}
+          />
+        )}
       </main>
 
       {reviewConcernId && (
@@ -400,7 +423,10 @@ const Dashboard = () => {
         ) : isCounselor ? (
           <CounselorReviewPanel
             concernId={reviewConcernId}
-            onClose={() => setReviewConcernId(null)}
+            onClose={() => {
+              setReviewConcernId(null)
+              setRefreshKey((key) => key + 1)
+            }}
             onPrint={handlePrintReport}
           />
         ) : (

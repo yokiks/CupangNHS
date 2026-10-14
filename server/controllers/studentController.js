@@ -1,8 +1,62 @@
 import pool from "../config/db.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
 const buildProofUrl = (req, storedName) => {
     if (!storedName) return null;
+    return `/api/students/enrollment-files/${encodeURIComponent(storedName)}`;
+};
+
+const buildProfilePhotoUrl = (req, storedName) => {
+    if (!storedName) return null;
     return `${req.protocol}://${req.get("host")}/uploads/${storedName}`;
+};
+
+export const downloadEnrollmentFile = async (req, res) => {
+    const storedName = path.basename(req.params.storedName || "");
+    if (!storedName.startsWith("school_id_")) {
+        return res.status(404).json({ message: "Enrollment file not found." });
+    }
+
+    const conn = await pool.getConnection();
+    try {
+        const [rows] = await conn.query(
+            `(SELECT school_id_proof_original_name AS original_name,
+                     school_id_proof_mime AS mime_type
+              FROM users WHERE school_id_proof_stored_name = ?)
+             UNION ALL
+             (SELECT school_id_proof_original_name AS original_name,
+                     school_id_proof_mime AS mime_type
+              FROM revalidation_requests WHERE school_id_proof_stored_name = ?)
+             UNION ALL
+             (SELECT school_id_proof_original_name AS original_name,
+                     school_id_proof_mime AS mime_type
+              FROM enrollment_validation_history WHERE school_id_proof_stored_name = ?)
+             LIMIT 1`,
+            [storedName, storedName, storedName]
+        );
+        if (!rows.length) {
+            return res.status(404).json({ message: "Enrollment file not found." });
+        }
+
+        const __dirname = path.dirname(fileURLToPath(import.meta.url));
+        const uploadsDirectory = path.resolve(__dirname, "..", "uploads");
+        const filePath = path.resolve(uploadsDirectory, storedName);
+        if (!filePath.startsWith(`${uploadsDirectory}${path.sep}`) || !fs.existsSync(filePath)) {
+            return res.status(404).json({ message: "Enrollment file not found." });
+        }
+
+        res.setHeader("Content-Type", rows[0].mime_type || "application/octet-stream");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        return res.download(filePath, path.basename(rows[0].original_name || "enrollment-document"));
+    } catch (error) {
+        console.error("downloadEnrollmentFile error:", error);
+        return res.status(500).json({ message: "Unable to download enrollment file." });
+    } finally {
+        conn.release();
+    }
 };
 
 export const searchStudents = async (req, res) => {
@@ -129,18 +183,24 @@ export const getStudentProfile = async (req, res) => {
             const user = users[0];
 
             const [reported] = await conn.query(
-                `SELECT c.id, c.title, c.category, c.status, c.created_at, c.updated_at
+                `SELECT c.id, c.title,
+                        COALESCE(cc.\`key\`, CASE WHEN c.category = 'general' THEN 'general_legacy' ELSE c.category END) AS category,
+                        cc.label AS category_label, c.status, c.created_at, c.updated_at
                  FROM concerns c
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  WHERE c.user_id = ?
                  ORDER BY c.created_at DESC`,
                 [id]
             );
 
             const [involved] = await conn.query(
-                `SELECT c.id, c.title, c.category, c.status, c.created_at, c.updated_at,
+                `SELECT c.id, c.title,
+                        COALESCE(cc.\`key\`, CASE WHEN c.category = 'general' THEN 'general_legacy' ELSE c.category END) AS category,
+                        cc.label AS category_label, c.status, c.created_at, c.updated_at,
                         u.first_name AS reporter_first, u.last_name AS reporter_last
                  FROM concern_involved_students cis
                  JOIN concerns c ON cis.concern_id = c.id
+                 LEFT JOIN concern_categories cc ON c.category_id = cc.id
                  JOIN users u ON c.user_id = u.id
                  WHERE cis.user_id = ?
                  ORDER BY c.created_at DESC`,
@@ -160,7 +220,7 @@ export const getStudentProfile = async (req, res) => {
                     parentEmail: user.parent_email || null,
                     parentContact: user.parent_contact || null,
                     accountStatus: user.account_status,
-                    profilePhotoUrl: buildProofUrl(req, user.profile_photo_stored_name),
+                    profilePhotoUrl: buildProfilePhotoUrl(req, user.profile_photo_stored_name),
                 },
                 stats: {
                     reportedCount: reported.length,
@@ -170,6 +230,7 @@ export const getStudentProfile = async (req, res) => {
                     id: c.id,
                     title: c.title,
                     category: c.category,
+                    categoryLabel: c.category_label || null,
                     status: c.status,
                     createdAt: c.created_at,
                     updatedAt: c.updated_at,
@@ -178,6 +239,7 @@ export const getStudentProfile = async (req, res) => {
                     id: c.id,
                     title: c.title,
                     category: c.category,
+                    categoryLabel: c.category_label || null,
                     status: c.status,
                     createdAt: c.created_at,
                     updatedAt: c.updated_at,

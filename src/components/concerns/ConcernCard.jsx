@@ -17,11 +17,21 @@ const STATUS_LABELS = {
   deleted: 'Archived',
 }
 
-const STATUS_FLOW = ['read', 'in_review', 'resolved']
+const NEXT_STATUS = {
+  pending: 'read',
+  read: 'in_review',
+}
+
+const SEVERITY_STYLES = {
+  general: 'bg-green-100 text-green-800',
+  moderate: 'bg-amber-100 text-amber-800',
+  high_risk: 'bg-red-600 text-white',
+}
 
 const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore, onViewReport, isUpdating, isDeleting, isRestoring }) => {
-  const currentIndex = STATUS_FLOW.indexOf(concern.status)
-  const isDeleted = concern.status === 'deleted'
+  const isDeleted = concern.recordState === 'archived' || concern.status === 'deleted'
+  const canArchive = ['closed', 'withdrawn'].includes(concern.lifecycleStage) && !isDeleted
+  const nextStatus = NEXT_STATUS[concern.status]
   const navigate = useNavigate()
 
   const goToProfile = (e, studentId) => {
@@ -31,12 +41,34 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
 
   return (
     <div
-      className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition cursor-pointer"
+      className={`border rounded-lg p-4 hover:shadow-md transition cursor-pointer ${
+        concern.immediateActionRequired && !concern.urgentAlert?.acknowledged
+          ? 'border-red-400 bg-red-50/30'
+          : 'border-gray-200'
+      }`}
       onClick={() => onViewReport?.(concern)}
     >
       <div className="flex justify-between items-start mb-2">
         <div className="flex-1">
-          <h3 className="text-xl font-semibold text-gray-800 mb-1">{concern.title}</h3>
+          <h3 className="text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
+          {isCounselor && concern.immediateActionRequired && (
+            <span className={`mb-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+              concern.urgentAlert?.acknowledged
+                ? 'bg-gray-100 text-gray-700'
+                : 'bg-red-600 text-white'
+            }`}>
+              {concern.urgentAlert?.acknowledged ? 'Urgent alert acknowledged' : 'Urgent — awaiting acknowledgment'}
+            </span>
+          )}
+          {isCounselor && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${concern.assessment ? SEVERITY_STYLES[concern.assessment.severity] : 'bg-gray-100 text-gray-700'}`}>
+                {concern.assessment ? concern.assessment.severity.replaceAll('_', ' ') : 'Unassessed'}
+              </span>
+              {concern.lifecycleStage && <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold capitalize text-indigo-800">{concern.lifecycleStage.replaceAll('_', ' ')}</span>}
+              {(concern.classifications || []).map(item => <span key={item.key} className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-800">{item.label}</span>)}
+            </div>
+          )}
           {isCounselor && (
             <p className="text-sm text-gray-600 flex items-center gap-2 flex-wrap">
               <span>
@@ -70,24 +102,51 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
                   onClick={(e) => goToProfile(e, s.id)}
                   className="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200 rounded-full hover:bg-orange-100 transition"
                 >
-                  {s.firstName} {s.lastName}
+                  {s.firstName} {s.lastName}{s.submittedRole ? ` — ${s.submittedRole.replaceAll('_', ' ')}` : ''}
                 </button>
               ))}
             </div>
           )}
+          {isCounselor && concern.activeAssignment && (
+            <p className="mt-1 text-xs text-blue-800"><span className="font-semibold">Assigned to:</span> {concern.activeAssignment.assignedUserName}</p>
+          )}
+          {isCounselor && concern.assessment?.responseDueAt && (
+            <p className={`mt-1 text-xs font-semibold ${new Date(concern.assessment.responseDueAt) < new Date() ? 'text-red-700' : 'text-gray-600'}`}>
+              Response due: {new Date(concern.assessment.responseDueAt).toLocaleString()}
+            </p>
+          )}
+          {isCounselor && concern.nextFollowUp && (
+            <p className={`mt-1 text-xs font-semibold ${concern.nextFollowUp.dueState === 'overdue' ? 'text-red-700' : concern.nextFollowUp.legacyRequirement ? 'text-amber-700' : 'text-cyan-800'}`}>
+              Follow-up: {concern.nextFollowUp.dueAt ? new Date(concern.nextFollowUp.dueAt).toLocaleString() : 'legacy requirement needs scheduling'} · {concern.nextFollowUp.dueState.replaceAll('_', ' ')}
+            </p>
+          )}
         </div>
-        {!isDeleted && (
+        {(!isDeleted || !isCounselor) && (
           <span className={`px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[concern.status] || STATUS_COLORS.pending}`}>
-            {STATUS_LABELS[concern.status] || concern.status}
+            {isDeleted && !isCounselor ? 'Archived record' : (STATUS_LABELS[concern.status] || concern.status)}
           </span>
         )}
       </div>
 
-      <p className="text-gray-600 mb-3">{concern.description}</p>
+      {!isCounselor && !isDeleted && concern.lifecycleStage && (
+        <p className="mb-2 text-xs font-semibold text-primary-700">
+          Case stage: <span className="capitalize">{concern.lifecycleStage.replaceAll('_', ' ')}</span>
+          {concern.lifecycleStage === 'closed' && ' — Your case remains available for your records.'}
+        </p>
+      )}
+
+      {!isCounselor && isDeleted && (
+        <p className="mb-2 text-xs font-semibold text-slate-700">
+          Case stage: <span className="capitalize">{(concern.lifecycleStage || (concern.status === 'resolved' ? 'closed' : 'archived')).replaceAll('_', ' ')}</span>
+          {' — This resolved record remains available for your records.'}
+        </p>
+      )}
+
+      <p className="mb-3 line-clamp-2 text-sm leading-6 text-gray-600">{concern.description}</p>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div className="flex gap-4 text-sm text-gray-500">
-          <span>Category: <span className="font-semibold capitalize">{concern.category}</span></span>
+          <span>Category: <span className="font-semibold">{concern.categoryLabel || concern.category}</span></span>
           <span>Created: {new Date(concern.createdAt).toLocaleDateString()}</span>
         </div>
 
@@ -101,28 +160,24 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
                 >
                   View / Review
                 </button>
-                {STATUS_FLOW.map((status, index) => {
-                  if (index <= currentIndex) return null
-                  return (
-                    <button
-                      key={status}
-                      onClick={() => onStatusUpdate?.(concern.id, status)}
-                      disabled={isUpdating}
-                      className="px-3 py-1 text-xs bg-primary-100 text-primary-700 rounded hover:bg-primary-200 transition disabled:opacity-50 flex items-center gap-1"
-                    >
-                      {isUpdating && <Spinner className="h-3 w-3" />}
-                      Mark as {status === 'in_review' ? 'In Progress' : STATUS_LABELS[status]}
-                    </button>
-                  )
-                })}
-                <button
-                  onClick={() => onDelete?.(concern.id)}
-                  disabled={isDeleting}
-                  className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 transition disabled:opacity-50 flex items-center gap-1"
-                >
-                  {isDeleting && <Spinner className="h-3 w-3" />}
-                  {isDeleting ? 'Archiving...' : 'Archive'}
-                </button>
+                {nextStatus && (
+                  <button
+                    onClick={() => onStatusUpdate?.(concern.id, nextStatus)}
+                    disabled={isUpdating}
+                    className="px-3 py-1 text-xs bg-primary-100 text-primary-700 rounded hover:bg-primary-200 transition disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {isUpdating && <Spinner className="h-3 w-3" />}
+                    Mark as {nextStatus === 'in_review' ? 'In Progress' : STATUS_LABELS[nextStatus]}
+                  </button>
+                )}
+                {canArchive && <button
+                    onClick={() => onDelete?.(concern.id)}
+                    disabled={isDeleting}
+                    className="px-3 py-1 text-xs bg-slate-800 text-white rounded hover:bg-slate-900 transition disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {isDeleting && <Spinner className="h-3 w-3" />}
+                    {isDeleting ? 'Archiving...' : 'Archive record'}
+                  </button>}
               </>
             ) : (
               <>

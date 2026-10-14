@@ -19,7 +19,7 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="bg-gradient-to-r from-primary-600 via-primary-700 to-primary-600 text-white shadow-2xl relative">
+    <nav className="sticky top-0 z-40 bg-gradient-to-r from-primary-700 via-primary-800 to-primary-700 text-white shadow-lg shadow-primary-900/10 relative">
       {/* Bottom accent line */}
       <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-white to-transparent opacity-20"></div>
       

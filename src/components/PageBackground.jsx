@@ -18,7 +18,7 @@ const PageBackground = ({ children }) => {
         }}
       >
         <div 
-          className="absolute inset-0 bg-white/90 md:bg-white/85"
+          className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/90 to-primary-50/90 md:from-white/90 md:via-white/85 md:to-primary-50/85"
           style={{
             backdropFilter: 'blur(1px)', // Reduced blur for mobile performance
             WebkitBackdropFilter: 'blur(1px)',

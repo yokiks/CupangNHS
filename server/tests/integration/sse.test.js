@@ -8,6 +8,7 @@ import {
     createTestStudent,
     createTestCounselor,
     cleanAllTables,
+    SAFE_SAFETY_RESPONSES,
 } from "../helpers.js";
 
 const request = supertest(app);
@@ -42,11 +43,16 @@ describe("SSE /api/concerns/events", () => {
         expect(res.status).toBe(401);
     });
 
-    it("should accept authenticated SSE connection via query token", async () => {
-        const url = `${baseUrl}/api/concerns/events?token=${encodeURIComponent(student.token)}`;
+    it("should reject query-string JWT authentication", async () => {
+        const res = await request.get(`/api/concerns/events?token=${encodeURIComponent(student.token)}`);
+        expect(res.status).toBe(401);
+    });
+
+    it("should accept an authenticated SSE connection via Authorization header", async () => {
+        const url = `${baseUrl}/api/concerns/events`;
 
         const { body, statusCode } = await new Promise((resolve, reject) => {
-            const req = http.get(url, (res) => {
+            const req = http.get(url, { headers: { Authorization: `Bearer ${student.token}` } }, (res) => {
                 let body = "";
                 res.on("data", (chunk) => {
                     body += chunk.toString();
@@ -72,14 +78,14 @@ describe("SSE /api/concerns/events", () => {
         const createRes = await request
             .post("/api/concerns")
             .set("Authorization", `Bearer ${student.token}`)
-            .send({ title: `SSE Test ${Date.now()}`, description: "SSE test", category: "general" });
+            .send({ title: `SSE Test ${Date.now()}`, description: "SSE test", category: "academic", safetyResponses: SAFE_SAFETY_RESPONSES });
         const concernId = createRes.body.id;
 
         const events = [];
-        const url = `${baseUrl}/api/concerns/events?token=${encodeURIComponent(student.token)}`;
+        const url = `${baseUrl}/api/concerns/events`;
 
         const clientRes = await new Promise((resolve) => {
-            http.get(url, (res) => {
+            http.get(url, { headers: { Authorization: `Bearer ${student.token}` } }, (res) => {
                 let buffer = "";
                 res.on("data", (chunk) => {
                     buffer += chunk.toString();

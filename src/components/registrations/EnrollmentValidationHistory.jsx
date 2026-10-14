@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { downloadProtectedFile } from '../../utils/secureFiles'
 
 const formatGradeSection = (gradeLevel, section) => {
   if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
@@ -65,14 +66,13 @@ const EnrollmentValidationHistory = ({ studentId }) => {
               </td>
               <td className="py-4 pr-4">
                 {record.schoolIdProofUrl ? (
-                  <a
-                    href={record.schoolIdProofUrl}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => downloadProtectedFile(record.schoolIdProofUrl, record.schoolIdProofName || 'enrollment-document')}
                     className="text-primary-700 font-medium hover:underline"
                   >
                     {record.schoolIdProofName || 'View School ID'}
-                  </a>
+                  </button>
                 ) : (
                   <span className="text-gray-500">{record.schoolIdProofName || 'N/A'}</span>
                 )}

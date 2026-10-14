@@ -1,8 +1,17 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
+import { downloadProtectedFile } from '../../utils/secureFiles'
+import AssessmentSection from './AssessmentSection'
+import AssignmentSection from './AssignmentSection'
+import SpecialClassificationSection from './SpecialClassificationSection'
+import ApplicableProceduresSection from './ApplicableProceduresSection'
+import CaseActionWorkspace from './CaseActionWorkspace'
+import FollowUpSection from './FollowUpSection'
+import CaseDispositionSection from './CaseDispositionSection'
+import CaseGovernanceSection from './CaseGovernanceSection'
 
 const STATUS_LABELS = {
   pending: 'Pending',
@@ -12,13 +21,70 @@ const STATUS_LABELS = {
   deleted: 'Deleted',
 }
 
-const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
+const SAFETY_RESPONSE_LABELS = {
+  yes: 'Yes',
+  no: 'No',
+  unsure: 'I am not sure',
+  prefer_to_explain: 'Prefer to explain in the description',
+}
+
+const SAFETY_QUESTION_LABELS = {
+  immediateDanger: 'Immediate danger',
+  selfHarm: 'Self-harm or suicide risk',
+  violenceThreat: 'Violence or serious threat',
+  suspectedAbuse: 'Suspected abuse or serious harm',
+  urgentHelp: 'Urgent help before the next school day',
+  otherUrgentSafety: 'Other urgent safety issue',
+}
+
+const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [notifyingParent, setNotifyingParent] = useState(false)
+  const [acknowledgingAlert, setAcknowledgingAlert] = useState(false)
+  const [initialAction, setInitialAction] = useState('')
+  const [workflowRefreshKey, setWorkflowRefreshKey] = useState(0)
+  const [activeTab, setActiveTab] = useState('overview')
+  const dialogRef = useRef(null)
+  const closeButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (!data || !dialogRef.current) return undefined
+
+    closeButtonRef.current?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose?.()
+        return
+      }
+      if (event.key !== 'Tab') return
+
+      const focusable = Array.from(dialogRef.current.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ))
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [data])
+
+  const handleWorkflowChanged = () => {
+    setWorkflowRefreshKey(key => key + 1)
+    onChanged?.()
+  }
 
   const [adminNotes, setAdminNotes] = useState('')
   const [findings, setFindings] = useState('')
@@ -39,6 +105,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
           setClosingRemarks(res.data.report.closingRemarks || '')
           setFollowUpRequired(res.data.report.followUpRequired || false)
         }
+        setInitialAction(res.data.urgentAlert?.initialAction || '')
       })
       .catch((err) => {
         console.error('Failed to load report data:', err)
@@ -58,6 +125,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
         closingRemarks,
         followUpRequired,
       })
+      onChanged?.()
       showToast('Report saved successfully!', 'success')
     } catch {
       showToast('Failed to save report. Please try again.', 'error')
@@ -79,20 +147,30 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
     })
   }
 
-  const handleNotifyParent = async () => {
-    const hasInvolved = involvedStudents && involvedStudents.length > 0
-    const confirmMsg = hasInvolved
-      ? 'Send an email notification to the reporting student\'s parent and the parents of all involved students?'
-      : 'Send an email notification to the parent/guardian about this concern?'
-    if (!window.confirm(confirmMsg)) return
-    setNotifyingParent(true)
+  const handleAcknowledgeAlert = async () => {
+    if (!data?.urgentAlert?.id || !initialAction.trim()) {
+      showToast('Record the initial action taken before acknowledging the alert.', 'error')
+      return
+    }
+    setAcknowledgingAlert(true)
     try {
-      const res = await axios.post(`/api/concerns/${concernId}/notify-parent`)
-      showToast(res.data.message || 'Parent notification sent successfully!', 'success')
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to send parent notification.', 'error')
+      const res = await axios.patch(`/api/concerns/urgent-alerts/${data.urgentAlert.id}/acknowledge`, {
+        initialAction: initialAction.trim(),
+      })
+      setData(current => ({
+        ...current,
+        urgentAlert: {
+          ...current.urgentAlert,
+          ...res.data,
+          acknowledgedBy: { id: res.data.acknowledgedBy, name: 'Current guidance counselor' },
+        },
+      }))
+      window.dispatchEvent(new CustomEvent('notifications:refresh'))
+      showToast('Urgent alert acknowledged and initial action recorded.', 'success')
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Unable to acknowledge urgent alert.', 'error')
     } finally {
-      setNotifyingParent(false)
+      setAcknowledgingAlert(false)
     }
   }
 
@@ -109,14 +187,38 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
 
   if (!data) return null
 
-  const { concern, student, statusHistory, files, involvedStudents } = data
+  const { concern, student, statusHistory, files, involvedStudents, urgentAlert } = data
+  const intakeDetails = concern.intakeDetails
+  const studentLanguage = /\b(ang|mga|ng|sa|para|hindi|may|ako|ikaw|kami|namin|niya|ito|iyon|dahil|pero|kung|kapag|gusto|kailangan|tulong|problema|paaralan|klase|aral)\b/i.test(`${concern.title || ''} ${concern.description || ''} ${intakeDetails?.additionalInformation || ''}`) ? 'Tagalog' : 'English'
+  const assessment = data.assessment
+  const hasStructuredAction = (data.interventions || []).length > 0 || (data.referrals || []).length > 0 || (data.coordination || []).length > 0
+  const hasFollowUp = (data.followUps || []).length > 0
+  const nextStep = urgentAlert && !urgentAlert.acknowledged
+    ? { key: 'overview', title: 'Acknowledge the urgent alert', detail: 'Record the immediate action taken before continuing the case review.' }
+    : !assessment
+      ? { key: 'assessment', title: 'Complete the initial assessment', detail: 'Set severity, rationale, confidentiality, and response deadline.' }
+      : assessment.severity === 'high_risk' && !hasStructuredAction
+        ? { key: 'actions', title: 'Add an intervention or referral', detail: 'High-risk cases need a documented structured response.' }
+        : data.report?.followUpRequired && !hasFollowUp
+          ? { key: 'followup', title: 'Plan the next follow-up', detail: 'Schedule the next contact or record why follow-up is not required.' }
+          : { key: 'closure', title: 'Review closure readiness', detail: 'Run the closure review when interventions, procedures, and follow-ups are complete.' }
+  const workflowSteps = [
+    ['overview', '1', 'Review intake'],
+    ['assessment', '2', 'Assess and classify'],
+    ['actions', '3', 'Plan response'],
+    ['followup', '4', 'Follow up'],
+    ['closure', '5', 'Close or reopen'],
+  ]
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex justify-between items-center z-10">
-          <h2 className="text-xl font-bold text-primary-600">Concern Review</h2>
+          <div className="min-w-0">
+            <h2 id="concern-review-title" className="text-xl font-bold text-primary-600">Concern Review</h2>
+            <p className="mt-1 max-w-xl truncate text-sm text-gray-600" title={concern.title}>{concern.title}</p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={handleSave}
@@ -127,16 +229,6 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
               {saving ? 'Saving...' : 'Save'}
             </button>
             <button
-              onClick={handleNotifyParent}
-              disabled={notifyingParent}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-semibold disabled:opacity-50 flex items-center gap-1"
-            >
-              {notifyingParent ? <Spinner /> : (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-              )}
-              {notifyingParent ? 'Sending...' : (involvedStudents && involvedStudents.length > 0 ? 'Notify Parents' : 'Notify Parent')}
-            </button>
-            <button
               onClick={handlePrintReport}
               className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-semibold"
             >
@@ -144,6 +236,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
             </button>
             <button
               onClick={onClose}
+              ref={closeButtonRef}
               className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-semibold"
             >
               Close
@@ -152,9 +245,94 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
         </div>
 
         <div className="p-6 space-y-6">
+          {urgentAlert && (
+            <section className={`rounded-xl border-2 p-4 ${urgentAlert.acknowledged ? 'border-gray-300 bg-gray-50' : 'border-red-500 bg-red-50'}`}>
+              <h3 className={`font-bold ${urgentAlert.acknowledged ? 'text-gray-900' : 'text-red-900'}`}>
+                {urgentAlert.acknowledged ? 'Urgent alert acknowledged' : 'Urgent alert — immediate review required'}
+              </h3>
+              <p className="mt-1 text-sm text-gray-700">
+                This alert was triggered by the student&apos;s intake answers. It does not determine severity, diagnosis, or a final professional classification.
+              </p>
+              {urgentAlert.acknowledged ? (
+                <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
+                  <p><span className="font-semibold">Initial action:</span> {urgentAlert.initialAction}</p>
+                  <p className="mt-1 text-xs text-gray-600">
+                    Acknowledged {urgentAlert.acknowledgedAt ? new Date(urgentAlert.acknowledgedAt).toLocaleString() : ''}
+                    {urgentAlert.acknowledgedBy?.name ? ` by ${urgentAlert.acknowledgedBy.name}` : ''}
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-3">
+                  <label htmlFor="urgentInitialAction" className="block text-sm font-semibold text-red-900">Initial action taken *</label>
+                  <textarea
+                    id="urgentInitialAction"
+                    value={initialAction}
+                    onChange={(event) => setInitialAction(event.target.value)}
+                    rows="3"
+                    maxLength="5000"
+                    placeholder="Record the immediate contact, safeguarding step, or referral action already taken."
+                    className="mt-2 w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-red-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAcknowledgeAlert}
+                    disabled={acknowledgingAlert || !initialAction.trim()}
+                    className="mt-2 inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {acknowledgingAlert && <Spinner />}
+                    {acknowledgingAlert ? 'Acknowledging...' : 'Acknowledge urgent alert'}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="rounded-xl border border-primary-100 bg-primary-50/40 p-4">
+            <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-6">
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Student</span><span className="font-bold text-primary-900">{student.firstName} {student.lastName}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Category</span><span className="font-semibold text-gray-800">{concern.categoryLabel || concern.category}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Status</span><span className="font-semibold text-gray-800">{STATUS_LABELS[concern.status] || concern.status}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Severity</span><span className="font-semibold text-gray-800">{data.assessment?.severity ? data.assessment.severity.replaceAll('_', ' ') : 'Not assessed'}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Submitted</span><span className="font-semibold text-gray-800">{new Date(concern.createdAt).toLocaleDateString()}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Case ID</span><span className="font-semibold text-gray-800">#{concern.id}</span></div>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Recommended next step">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Recommended next step</p>
+                <h3 className="mt-1 text-base font-bold text-slate-900">{nextStep.title}</h3>
+                <p className="mt-1 text-sm text-slate-600">{nextStep.detail}</p>
+              </div>
+              <button type="button" onClick={() => setActiveTab(nextStep.key)} className="shrink-0 rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-800">Open {nextStep.key === 'overview' ? 'overview' : nextStep.key}</button>
+            </div>
+          </section>
+
+          <details className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-bold text-gray-800">Quick guide for counselors</summary>
+            <div className="mt-3 grid gap-3 text-gray-600 md:grid-cols-2">
+              <p><strong className="text-gray-900">1. Review intake:</strong> Check the student narrative, involved students, attachments, and safety answers.</p>
+              <p><strong className="text-gray-900">2. Assess:</strong> Confirm severity, confidentiality, assignment, and any special procedure.</p>
+              <p><strong className="text-gray-900">3. Plan response:</strong> Record the intervention, referral, or coordination that will happen.</p>
+              <p><strong className="text-gray-900">4. Follow up:</strong> Schedule the next contact and record progress or remaining risk.</p>
+              <p className="md:col-span-2"><strong className="text-gray-900">5. Close:</strong> Run the closure review only after required procedures, actions, and follow-ups are complete.</p>
+            </div>
+          </details>
+
+          <nav className="sticky top-[76px] z-10 -mx-2 flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1 shadow-sm" aria-label="Concern review sections">
+            {workflowSteps.map(([key, number, label]) => (
+              <button key={key} type="button" onClick={() => setActiveTab(key)} className={`flex min-w-max items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${activeTab === key ? 'bg-white/20' : 'bg-gray-100'}`}>{number}</span>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {activeTab === 'overview' && <>
           {/* Section I: Student Information */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">I. STUDENT INFORMATION</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Student information</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
               <div className="flex gap-2 border-b border-gray-100 pb-2">
                 <span className="font-semibold text-primary-700 min-w-[140px]">Student Name:</span>
@@ -194,6 +372,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                     {s.firstName} {s.lastName}
                     {s.lrn && <span className="text-orange-500 text-xs">({s.lrn})</span>}
+                    {s.submittedRole && <span className="text-xs capitalize">— {s.submittedRole.replaceAll('_', ' ')}</span>}
                   </button>
                 ))}
               </div>
@@ -202,20 +381,18 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
 
           {/* Section II: Concern Details */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">II. CONCERN DETAILS</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Concern details</h3>
             <div className="space-y-2 text-sm">
               <div className="flex gap-2 border-b border-gray-100 pb-2">
                 <span className="font-semibold text-primary-700 min-w-[140px]">Title:</span>
                 <span className="font-bold">{concern.title}</span>
               </div>
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Category:</span>
-                <span className="capitalize">{concern.category}</span>
-              </div>
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Current Status:</span>
-                <span className="capitalize font-semibold">{STATUS_LABELS[concern.status]}</span>
-              </div>
+              {concern.otherCategoryDetail && (
+                <div className="flex gap-2 border-b border-gray-100 pb-2">
+                  <span className="font-semibold text-primary-700 min-w-[140px]">Specified as:</span>
+                  <span>{concern.otherCategoryDetail}</span>
+                </div>
+              )}
               <div>
                 <span className="font-semibold text-primary-700 block mb-1">Description:</span>
                 <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">
@@ -229,24 +406,101 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
                 <span className="font-semibold text-sm text-primary-700">Attached Files ({files.length}):</span>
                 <div className="mt-1 space-y-1">
                   {files.map((f) => (
-                    <a
+                    <button
+                      type="button"
                       key={f.id}
-                      href={f.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded"
+                      onClick={() => downloadProtectedFile(f.url, f.name)}
+                      className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded"
                     >
                       {f.name} ({(f.size / 1024).toFixed(1)} KB)
-                    </a>
+                    </button>
                   ))}
                 </div>
               </div>
             )}
           </section>
 
+          {intakeDetails && (
+            <section>
+            <h3 className="text-sm font-bold text-white bg-amber-600 px-3 py-2 mb-3">Intake and safety review</h3>
+              <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
+                <div><span className="font-semibold text-amber-800">Incident date/time:</span> {intakeDetails.incidentOccurredAt ? new Date(intakeDetails.incidentOccurredAt).toLocaleString() : 'Not provided'}</div>
+                <div><span className="font-semibold text-amber-800">Location:</span> {intakeDetails.incidentLocation || 'Not provided'}</div>
+              </div>
+              {intakeDetails.additionalInformation && (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm whitespace-pre-wrap">
+                  <span className="font-semibold text-amber-900">Additional information:</span><br />
+                  {intakeDetails.additionalInformation}
+                </div>
+              )}
+              <dl className="mt-3 space-y-2">
+                {Object.entries(intakeDetails.safetyResponses || {}).map(([key, value]) => (
+                  <div key={key} className="flex flex-col justify-between gap-1 rounded-lg border border-gray-200 px-3 py-2 text-sm sm:flex-row">
+                    <dt className="font-medium text-gray-700">{SAFETY_QUESTION_LABELS[key] || key}</dt>
+                    <dd className={`font-bold ${value === 'yes' ? 'text-red-700' : value === 'unsure' ? 'text-amber-700' : 'text-gray-700'}`}>
+                      {SAFETY_RESPONSE_LABELS[value] || value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+          </>}
+
+          {activeTab === 'assessment' && <>
+          <AssignmentSection
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+
+          <AssessmentSection
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+
+          <SpecialClassificationSection
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+
+          <ApplicableProceduresSection
+            concernId={concernId}
+            refreshKey={workflowRefreshKey}
+            onChanged={handleWorkflowChanged}
+          />
+
+          <CaseGovernanceSection
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+          </>}
+
+          {activeTab === 'actions' && <>
+          <CaseActionWorkspace
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+          </>}
+
+          {activeTab === 'followup' && <>
+          <FollowUpSection
+            concernId={concernId}
+            onChanged={handleWorkflowChanged}
+          />
+          </>}
+
+          {activeTab === 'closure' && <>
+          <CaseDispositionSection
+            concernId={concernId}
+            refreshKey={workflowRefreshKey}
+            onChanged={handleWorkflowChanged}
+            onNavigate={setActiveTab}
+            studentLanguage={studentLanguage}
+          />
+
           {/* Section III: Status Timeline */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">III. STATUS TIMELINE</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Status timeline</h3>
             {statusHistory.length > 0 ? (
               <div className="space-y-2">
                 {statusHistory.map((h) => (
@@ -269,10 +523,12 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
               </div>
             )}
           </section>
+          </>}
 
+          {activeTab === 'actions' && <>
           {/* Section IV: Counselor Notes */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">IV. COUNSELOR NOTES / REMARKS</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Counselor notes</h3>
             <textarea
               value={adminNotes}
               onChange={(e) => setAdminNotes(e.target.value)}
@@ -284,7 +540,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
 
           {/* Section V: Summary of Findings */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">V. SUMMARY OF FINDINGS</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Summary of findings</h3>
             <textarea
               value={findings}
               onChange={(e) => setFindings(e.target.value)}
@@ -296,19 +552,22 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
 
           {/* Section VI: Recommendations */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">VI. RECOMMENDATIONS / ACTIONS</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Additional narrative context</h3>
             <textarea
               value={recommendations}
               onChange={(e) => setRecommendations(e.target.value)}
-              placeholder="List recommendations and actions taken..."
+              placeholder="Add context that is not already captured in the structured Actions tab..."
               className="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 min-h-[80px] text-sm"
               rows="3"
             />
           </section>
+          </>}
 
-          {/* Section VII: Closing Remarks */}
+          {activeTab === 'closure' && <>
+
+          {/* Closing note */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">VII. CLOSING REMARKS</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Closing note</h3>
             <textarea
               value={closingRemarks}
               onChange={(e) => setClosingRemarks(e.target.value)}
@@ -318,19 +577,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint }) => {
             />
           </section>
 
-          {/* Follow-up Required */}
-          <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">FOLLOW-UP</h3>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={followUpRequired}
-                onChange={(e) => setFollowUpRequired(e.target.checked)}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-              />
-              <span>Follow-up is required for this concern</span>
-            </label>
-          </section>
+          </>}
         </div>
       </div>
     </div>

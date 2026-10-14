@@ -3,27 +3,26 @@ import app from "./app.js";
 import bcrypt from "bcryptjs";
 import pool from "./config/db.js";
 import knex from "./db/knex.js";
+import { validateProductionSecurityConfig } from "./config/security.js";
+import { runFollowUpReminderSweep } from "./services/followUpReminderService.js";
 
 const PORT = process.env.PORT || 5000;
 
 async function ensureGuidanceCounselorAdmin() {
     const username = process.env.GUIDANCE_ADMIN_USERNAME || "CuNHSadmin";
-    const password = process.env.GUIDANCE_ADMIN_PASSWORD || "Guidance@CuNHS!";
+    const password = process.env.GUIDANCE_ADMIN_PASSWORD;
     const firstName = process.env.GUIDANCE_ADMIN_FIRST_NAME || "Guidance";
     const lastName = process.env.GUIDANCE_ADMIN_LAST_NAME || "Counselor";
     const email = process.env.GUIDANCE_ADMIN_EMAIL || "guidance@cupangnhs.com";
 
+    if (!password) {
+        console.warn("Guidance counselor bootstrap skipped: GUIDANCE_ADMIN_PASSWORD is not configured.");
+        return;
+    }
+
     try {
         const conn = await pool.getConnection();
         try {
-            try {
-                await conn.query("ALTER TABLE users ADD COLUMN email VARCHAR(150)");
-            } catch (err) {
-                if (err.code !== "ER_DUP_FIELDNAME") {
-                    console.warn("Could not ensure email column exists:", err.message);
-                }
-            }
-
             const [rows] = await conn.query(
                 "SELECT id FROM users WHERE username = ? OR email = ? LIMIT 1",
                 [username, email]
@@ -40,9 +39,7 @@ async function ensureGuidanceCounselorAdmin() {
                 [firstName, lastName, username, passwordHash, "guidance_counselor", null, email]
             );
 
-            console.log("Guidance counselor admin created:");
-            console.log(`  username: ${username}`);
-            console.log(`  password: ${password}`);
+            console.log(`Guidance counselor admin created for username: ${username}`);
         } finally {
             conn.release();
         }
@@ -52,19 +49,55 @@ async function ensureGuidanceCounselorAdmin() {
 }
 
 async function startServer() {
+    validateProductionSecurityConfig();
     try {
         console.log("Running database migrations...");
         await knex.migrate.latest();
         console.log("Migrations complete.");
     } catch (error) {
         console.error("Migration failed:", error);
-        console.log("Server will start anyway — tables may already exist.");
+        if (error?.name === "MigrationLocked" || /migration table is already locked/i.test(error?.message || "")) {
+            console.error("A migration lock may be stale. Confirm no other Cupan server or migration process is running, then run `npm --prefix server run migrate:unlock` once before restarting.");
+        }
+        throw new Error("Database migration failed; startup stopped to protect data integrity.");
     }
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);
-        ensureGuidanceCounselorAdmin();
+        ensureGuidanceCounselorAdmin().catch((error) => console.error("Guidance counselor bootstrap failed:", error.message));
+        runFollowUpReminderSweep().catch((error) => console.error("Initial follow-up reminder sweep failed:", error.message));
+        const reminderTimer = setInterval(() => {
+            runFollowUpReminderSweep().catch((error) => console.error("Follow-up reminder sweep failed:", error.message));
+        }, 5 * 60 * 1000);
+        reminderTimer.unref?.();
     });
+
+    server.on("error", (error) => {
+        if (error.code === "EADDRINUSE") {
+            console.error(`Port ${PORT} is already in use. Stop the existing Cupan server process before starting another instance.`);
+            process.exitCode = 1;
+            return;
+        }
+        console.error("Server listen error:", error);
+        process.exitCode = 1;
+    });
+
+    const shutdown = async (signal) => {
+        console.log(`${signal} received. Shutting down Cupan server...`);
+        server.close(async () => {
+            try {
+                await knex.destroy();
+                await pool.end();
+            } finally {
+                process.exit(0);
+            }
+        });
+    };
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+    process.once("SIGINT", () => shutdown("SIGINT"));
 }
 
-startServer();
+startServer().catch((error) => {
+    console.error("Server startup failed:", error.message);
+    process.exitCode = 1;
+});

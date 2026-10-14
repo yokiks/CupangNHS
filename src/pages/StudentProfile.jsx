@@ -306,7 +306,7 @@ const StudentProfile = () => {
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-1">
-                        <span className="capitalize">Category: <span className="font-medium">{c.category}</span></span>
+                        <span>Category: <span className="font-medium">{c.categoryLabel || c.category}</span></span>
                         <span>Created: {new Date(c.createdAt).toLocaleDateString()}</span>
                         {c.reportedBy && (
                           <span>Reported by: <span className="font-medium">{c.reportedBy}</span></span>

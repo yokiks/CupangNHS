@@ -5,9 +5,9 @@ export const getNotifications = async (req, res) => {
         const conn = await pool.getConnection();
         try {
             const [rows] = await conn.query(
-                `SELECT id, concern_id, message, type, read_flag, created_at 
-                 FROM notifications 
-                 WHERE user_id = ? 
+                `SELECT id, concern_id, urgent_alert_id, message, type, read_flag, created_at
+                 FROM notifications
+                 WHERE user_id = ?
                  ORDER BY created_at DESC 
                  LIMIT 50`,
                 [req.user.id]
@@ -16,6 +16,8 @@ export const getNotifications = async (req, res) => {
                 rows.map((row) => ({
                     id: row.id,
                     concernId: row.concern_id,
+                    urgentAlertId: row.urgent_alert_id || null,
+                    urgent: Boolean(row.urgent_alert_id),
                     message: row.message,
                     type: row.type,
                     read: Boolean(row.read_flag),

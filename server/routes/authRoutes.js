@@ -18,6 +18,20 @@ import {
     revalidateRegistration,
 } from "../controllers/authController.js";
 import { authenticate, authorize } from "../middleware/authMiddleware.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
+
+const loginRateLimit = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: "Too many login attempts. Please wait and try again.",
+    keyGenerator: req => String(req.body?.identifier || "unknown").trim().toLowerCase(),
+});
+const passwordResetRateLimit = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    message: "Too many password-reset requests. Please wait and try again.",
+    keyGenerator: req => String(req.body?.email || "unknown").trim().toLowerCase(),
+});
 
 const PROOF_FILE_TYPES = new Map([
     [".jpg", "image/jpeg"],
@@ -56,14 +70,14 @@ const uploadSingle = (fieldName) => (req, res, next) => {
 const router = express.Router();
 
 router.post("/register", uploadSingle("schoolIdProof"), registerUser);
-router.post("/login", loginUser);
+router.post("/login", loginRateLimit, loginUser);
 router.get("/me", authenticate, getCurrentUser);
 router.patch("/me/profile-photo", authenticate, authorize(["student"]), uploadSingle("profilePhoto"), uploadProfilePhoto);
 router.delete("/me/profile-photo", authenticate, authorize(["student"]), removeProfilePhoto);
 router.patch("/revalidate", authenticate, authorize(["student"]), uploadSingle("schoolIdProof"), revalidateRegistration);
-router.post("/forgot-password", forgotPassword);
+router.post("/forgot-password", passwordResetRateLimit, forgotPassword);
 router.get("/validate-reset-token", validateResetToken);
-router.post("/reset-password", resetPassword);
+router.post("/reset-password", passwordResetRateLimit, resetPassword);
 
 router.get(
     "/pending-registrations",

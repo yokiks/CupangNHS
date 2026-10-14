@@ -7,6 +7,8 @@ import {
     createTestStudent,
     createTestCounselor,
     cleanAllTables,
+    SAFE_SAFETY_RESPONSES,
+    SAFE_SAFETY_RESPONSES_JSON,
 } from "../helpers.js";
 
 const request = supertest(app);
@@ -59,6 +61,7 @@ describe("Involved students on concern creation", () => {
             .field("title", "Incident Report")
             .field("description", "A fight broke out in the hallway")
             .field("category", "behavioral")
+            .field("safetyResponses", SAFE_SAFETY_RESPONSES_JSON)
             .field("involvedStudentIds", JSON.stringify([involved1.user.id, involved2.user.id]));
         expect(res.status).toBe(201);
         concernId = res.body.id;
@@ -77,7 +80,7 @@ describe("Involved students on concern creation", () => {
         const res = await request
             .post("/api/concerns")
             .set("Authorization", `Bearer ${reporter.token}`)
-            .send({ title: "Solo Concern", description: "No one else involved", category: "general" });
+            .send({ title: "Solo Concern", description: "No one else involved", category: "academic", safetyResponses: SAFE_SAFETY_RESPONSES });
         expect(res.status).toBe(201);
 
         const [rows] = await pool.query(
@@ -96,8 +99,9 @@ describe("Involved students on concern creation", () => {
             .send({
                 title: "Inactive Student Selection",
                 description: "This should not be created",
-                category: "general",
+                category: "academic",
                 involvedStudentIds: [involved2.user.id],
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         expect(inactiveRes.status).toBe(400);
         expect(inactiveRes.body.message).toMatch(/no longer active/i);
@@ -108,8 +112,9 @@ describe("Involved students on concern creation", () => {
             .send({
                 title: "Self Selection",
                 description: "This should not be created",
-                category: "general",
+                category: "academic",
                 involvedStudentIds: [reporter.user.id],
+                safetyResponses: SAFE_SAFETY_RESPONSES,
             });
         expect(selfRes.status).toBe(400);
         expect(selfRes.body.message).toMatch(/yourself/i);
@@ -160,6 +165,7 @@ describe("Involved students receive notifications on status update", () => {
             .field("title", "Notif Test Concern")
             .field("description", "Testing notifications for involved students")
             .field("category", "safety")
+            .field("safetyResponses", SAFE_SAFETY_RESPONSES_JSON)
             .field("involvedStudentIds", JSON.stringify([involved1.user.id, involved2.user.id]));
         expect(res.status).toBe(201);
         concernWithInvolved = res.body;
@@ -177,15 +183,16 @@ describe("Involved students receive notifications on status update", () => {
             [involved1.user.id, concernWithInvolved.id]
         );
         expect(notifs1.length).toBe(1);
-        expect(notifs1[0].message).toContain("You are involved in");
-        expect(notifs1[0].message).toContain("Notif Test Concern");
+        expect(notifs1[0].message).toContain("A concern in which you are listed");
+        expect(notifs1[0].message).not.toContain("Notif Test Concern");
 
         const [notifs2] = await pool.query(
             "SELECT * FROM notifications WHERE user_id = ? AND concern_id = ? ORDER BY id DESC LIMIT 1",
             [involved2.user.id, concernWithInvolved.id]
         );
         expect(notifs2.length).toBe(1);
-        expect(notifs2[0].message).toContain("You are involved in");
+        expect(notifs2[0].message).toContain("A concern in which you are listed");
+        expect(notifs2[0].message).not.toContain("Notif Test Concern");
     });
 
     it("should also still create a notification for the reporting student", async () => {

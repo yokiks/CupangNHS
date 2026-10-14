@@ -2,16 +2,38 @@ import { useState, useEffect, useRef } from 'react'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
+import ConcernCategorySelector from './ConcernCategorySelector'
+import PolicySupportCard from './PolicySupportCard'
+import SafetyGate from './SafetyGate'
+
+const EMPTY_SAFETY_RESPONSES = {
+  immediateDanger: '',
+  selfHarm: '',
+  violenceThreat: '',
+  suspectedAbuse: '',
+  urgentHelp: '',
+  otherUrgentSafety: '',
+}
 
 const ConcernForm = ({ onSubmitted }) => {
   const { showToast } = useToast()
   const [formData, setFormData] = useState({
     title: '',
     description: '',
-    category: 'academic',
+    category: '',
+    otherCategoryDetail: '',
+    incidentOccurredAt: '',
+    incidentLocation: '',
+    additionalInformation: '',
+    safetyResponses: { ...EMPTY_SAFETY_RESPONSES },
     files: []
   })
   const [submitting, setSubmitting] = useState(false)
+  const [categoryGroups, setCategoryGroups] = useState([])
+  const [categoryLoading, setCategoryLoading] = useState(true)
+  const [categoryError, setCategoryError] = useState('')
+  const [selectedGroupKey, setSelectedGroupKey] = useState('')
+  const [globalPolicyReferences, setGlobalPolicyReferences] = useState([])
 
   const [involvedStudents, setInvolvedStudents] = useState([])
   const [studentQuery, setStudentQuery] = useState('')
@@ -19,6 +41,19 @@ const ConcernForm = ({ onSubmitted }) => {
   const [showStudentDropdown, setShowStudentDropdown] = useState(false)
   const searchRef = useRef(null)
   const debounceRef = useRef(null)
+
+  useEffect(() => {
+    axios.get('/api/concern-metadata/categories')
+      .then(({ data }) => {
+        setCategoryGroups(data.groups || [])
+        setGlobalPolicyReferences(data.globalPolicyReferences || [])
+      })
+      .catch(() => {
+        setCategoryError('Unable to load concern categories. Please refresh the page.')
+        showToast('Unable to load concern categories. Please refresh the page.', 'error')
+      })
+      .finally(() => setCategoryLoading(false))
+  }, [showToast])
 
   useEffect(() => {
     if (studentQuery.trim().length < 2) {
@@ -50,7 +85,7 @@ const ConcernForm = ({ onSubmitted }) => {
   }, [])
 
   const addStudent = (student) => {
-    setInvolvedStudents(prev => [...prev, student])
+    setInvolvedStudents(prev => [...prev, { ...student, submittedRole: 'other' }])
     setStudentQuery('')
     setStudentResults([])
     setShowStudentDropdown(false)
@@ -60,28 +95,59 @@ const ConcernForm = ({ onSubmitted }) => {
     setInvolvedStudents(prev => prev.filter(s => s.id !== studentId))
   }
 
+  const updateStudentRole = (studentId, submittedRole) => {
+    setInvolvedStudents(prev => prev.map(student => (
+      student.id === studentId ? { ...student, submittedRole } : student
+    )))
+  }
+
   const handleFileChange = (e) => {
     setFormData({ ...formData, files: Array.from(e.target.files) })
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (!selectedGroupKey || !formData.category) {
+      showToast('Select a concern group and a specific category.', 'error')
+      return
+    }
     setSubmitting(true)
     try {
       const submitData = new FormData()
       submitData.append('title', formData.title)
       submitData.append('description', formData.description)
       submitData.append('category', formData.category)
+      submitData.append('incidentOccurredAt', formData.incidentOccurredAt)
+      submitData.append('incidentLocation', formData.incidentLocation)
+      submitData.append('additionalInformation', formData.additionalInformation)
+      submitData.append('safetyResponses', JSON.stringify(formData.safetyResponses))
+      if (formData.category === 'other') {
+        submitData.append('otherCategoryDetail', formData.otherCategoryDetail || '')
+      }
 
       if (involvedStudents.length > 0) {
-        submitData.append('involvedStudentIds', JSON.stringify(involvedStudents.map(s => s.id)))
+        submitData.append('involvedPersons', JSON.stringify(involvedStudents.map(s => ({
+          userId: s.id,
+          role: s.submittedRole || 'other',
+        }))))
       }
 
       formData.files.forEach((file) => submitData.append('files', file))
 
       await axios.post('/api/concerns', submitData)
 
-      setFormData({ title: '', description: '', category: 'academic', files: [] })
+      setFormData({
+        title: '',
+        description: '',
+        category: '',
+        otherCategoryDetail: '',
+        incidentOccurredAt: '',
+        incidentLocation: '',
+        additionalInformation: '',
+        safetyResponses: { ...EMPTY_SAFETY_RESPONSES },
+        files: [],
+      })
+      setSelectedGroupKey('')
       setInvolvedStudents([])
       window.dispatchEvent(new CustomEvent('notifications:push', {
         detail: { message: `Concern submitted: ${formData.title}` }
@@ -100,6 +166,45 @@ const ConcernForm = ({ onSubmitted }) => {
     <div className="bg-white rounded-xl shadow-lg p-6">
       <h2 className="text-2xl font-bold text-primary-600 mb-4">Submit a Concern</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
+        <ConcernCategorySelector
+          groups={categoryGroups}
+          selectedGroupKey={selectedGroupKey}
+          selectedCategoryKey={formData.category}
+          onGroupChange={(groupKey) => {
+            setSelectedGroupKey(groupKey)
+            setFormData(current => ({ ...current, category: '', otherCategoryDetail: '' }))
+          }}
+          onCategoryChange={(category) => setFormData(current => ({
+            ...current,
+            category,
+            otherCategoryDetail: category === 'other' ? current.otherCategoryDetail : '',
+          }))}
+          loading={categoryLoading}
+          error={categoryError}
+        />
+
+        <PolicySupportCard
+          categoryKey={formData.category}
+          globalPolicyReferences={globalPolicyReferences}
+        />
+
+        {formData.category === 'other' && (
+          <div>
+            <label htmlFor="otherCategoryDetail" className="block text-sm font-semibold text-gray-700 mb-2">
+              Please specify the concern *
+            </label>
+            <input
+              id="otherCategoryDetail"
+              type="text"
+              value={formData.otherCategoryDetail || ''}
+              onChange={(e) => setFormData({ ...formData, otherCategoryDetail: e.target.value })}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              maxLength="500"
+              required
+            />
+          </div>
+        )}
+
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Title *</label>
           <input
@@ -109,20 +214,6 @@ const ConcernForm = ({ onSubmitted }) => {
             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             required
           />
-        </div>
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">Category *</label>
-          <select
-            value={formData.category}
-            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-          >
-            <option value="academic">Academic</option>
-            <option value="behavioral">Behavioral</option>
-            <option value="general">General</option>
-            <option value="safety">Safety</option>
-            <option value="other">Other</option>
-          </select>
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Description *</label>
@@ -135,6 +226,55 @@ const ConcernForm = ({ onSubmitted }) => {
           />
         </div>
 
+        <section className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <h3 className="text-base font-bold text-gray-800">Incident details</h3>
+          <p className="mt-1 text-sm text-gray-600">Add what you know. You may leave a field blank if it does not apply or you are unsure.</p>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="incidentOccurredAt" className="block text-sm font-semibold text-gray-700 mb-2">When did it happen?</label>
+              <input
+                id="incidentOccurredAt"
+                type="datetime-local"
+                value={formData.incidentOccurredAt}
+                onChange={(e) => setFormData({ ...formData, incidentOccurredAt: e.target.value })}
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              />
+            </div>
+            <div>
+              <label htmlFor="incidentLocation" className="block text-sm font-semibold text-gray-700 mb-2">Where did it happen?</label>
+              <input
+                id="incidentLocation"
+                type="text"
+                value={formData.incidentLocation}
+                onChange={(e) => setFormData({ ...formData, incidentLocation: e.target.value })}
+                maxLength="255"
+                placeholder="For example: classroom, hallway, online"
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label htmlFor="additionalInformation" className="block text-sm font-semibold text-gray-700 mb-2">Additional information</label>
+            <textarea
+              id="additionalInformation"
+              value={formData.additionalInformation}
+              onChange={(e) => setFormData({ ...formData, additionalInformation: e.target.value })}
+              maxLength="5000"
+              rows="3"
+              placeholder="Share any other detail that may help authorized personnel understand what happened."
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+            />
+          </div>
+        </section>
+
+        <SafetyGate
+          responses={formData.safetyResponses}
+          onChange={(key, value) => setFormData(current => ({
+            ...current,
+            safetyResponses: { ...current.safetyResponses, [key]: value },
+          }))}
+        />
+
         {/* Involved Students */}
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -146,10 +286,24 @@ const ConcernForm = ({ onSubmitted }) => {
               {involvedStudents.map(s => (
                 <span
                   key={s.id}
-                  className="inline-flex items-center gap-1 px-3 py-1 bg-primary-100 text-primary-800 rounded-full text-sm font-medium"
+                  className="inline-flex flex-wrap items-center gap-2 px-3 py-2 bg-primary-100 text-primary-800 rounded-lg text-sm font-medium"
                 >
-                  {s.firstName} {s.lastName}
+                  <span>{s.firstName} {s.lastName}</span>
                   {s.lrn && <span className="text-primary-500 text-xs">({s.lrn})</span>}
+                  <label className="flex items-center gap-1 text-xs">
+                    <span>Role:</span>
+                    <select
+                      value={s.submittedRole || 'other'}
+                      onChange={(e) => updateStudentRole(s.id, e.target.value)}
+                      className="rounded border border-primary-200 bg-white px-2 py-1 text-xs text-gray-800 focus:ring-2 focus:ring-primary-500"
+                      aria-label={`Role of ${s.firstName} ${s.lastName}`}
+                    >
+                      <option value="affected_student">Affected student</option>
+                      <option value="alleged_respondent">Person reported</option>
+                      <option value="witness">Witness</option>
+                      <option value="other">Other / unsure</option>
+                    </select>
+                  </label>
                   <button
                     type="button"
                     onClick={() => removeStudent(s.id)}
@@ -209,7 +363,7 @@ const ConcernForm = ({ onSubmitted }) => {
         </div>
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || categoryLoading || Boolean(categoryError) || !formData.category}
           className="px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-lg hover:shadow-lg transition disabled:opacity-50 flex items-center gap-2"
         >
           {submitting && <Spinner />}
