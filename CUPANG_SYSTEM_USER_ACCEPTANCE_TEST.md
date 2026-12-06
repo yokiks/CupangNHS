@@ -6,7 +6,7 @@
 **Prepared by:** Senior Software Quality Assurance  
 **Test date:** October 5, 2026 (initial UAT); December 7, 2026 (revision 2)  
 **Target school year:** 2026-2027  
-**Overall test basis:** Current implemented application, seeded counselor account, and a Test Student demo account (a placeholder student, not a real learner)
+**Overall test basis:** Current implemented application, seeded counselor account, and a Student demo account (a placeholder student, not a real learner)
 
 ## UAT Purpose
 
@@ -35,7 +35,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 1. The Cupang System server and frontend are running.
 2. The database is migrated and the active school year is 2026-2027.
-3. An active guidance counselor account and an active Test Student account are available.
+3. An active guidance counselor account and an active Student account are available.
 4. The browser has no stale authentication token.
 
 ## TEST DATA
@@ -43,7 +43,7 @@ Each scenario records the expected application behavior and the actual result ob
 **Valid entries:**
 
 - Guidance counselor username and valid password.
-- Test Student username and valid password.
+- Student username and valid password.
 
 **Invalid/alternate entries:**
 
@@ -70,7 +70,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Login as Test Student and request a counselor-only assessment route. | Access is denied or redirected; internal assessment data is not returned. | Student access to the counselor-only route was denied. | Passed |
+| 1 | Login as Student and request a counselor-only assessment route. | Access is denied or redirected; internal assessment data is not returned. | Student access to the counselor-only route was denied. | Passed |
 | 2 | Select Logout after an authenticated session. | The session is cleared and protected pages require login again. | Logout completed and protected navigation required authentication. | Passed |
 
 ---
@@ -140,7 +140,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 ## PRE REQUISITE
 
-1. Test Student is logged in with an active account.
+1. Student is logged in with an active account.
 2. The counselor can view authorized student profile information.
 
 ## TEST DATA
@@ -164,7 +164,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student opens the profile page. | Only their own profile and permitted account details are displayed. | Test Student profile loaded with student-scoped data. | Passed |
+| 1 | Student opens the profile page. | Only their own profile and permitted account details are displayed. | Student profile loaded with student-scoped data. | Passed |
 
 ### TC_03_TCS_02 - Valid profile update
 
@@ -188,7 +188,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 ## PRE REQUISITE
 
-1. Test Student is logged in and active for school year 2026-2027.
+1. Student is logged in and active for school year 2026-2027.
 2. The concern form and canonical category catalog are available.
 3. At least one authorized student search result is available for involved-person selection.
 
@@ -215,7 +215,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Select a concern group, select a specific category, enter a title and description, then submit. | The concern is created under the selected canonical category, associated with Test Student and school year 2026-2027, and assigned an initial pending status. | Concern was created with the selected category and active school year. | Passed |
+| 1 | Select a concern group, select a specific category, enter a title and description, then submit. | The concern is created under the selected canonical category, associated with Student and school year 2026-2027, and assigned an initial pending status. | Concern was created with the selected category and active school year. | Passed |
 
 ### TC_04_TCS_02 - Blank and invalid concern fields
 
@@ -241,7 +241,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 ## PRE REQUISITE
 
-1. Test Student is logged in.
+1. Student is logged in.
 2. The counselor dashboard is available for urgent-alert review.
 3. Test files include an allowed document/image and an unsupported or oversized file.
 
@@ -305,7 +305,7 @@ Each scenario records the expected application behavior and the actual result ob
 - Severity: high_risk.
 - Status: pending or in_review.
 - School year: 2026-2027.
-- Search term: Test Student or concern title.
+- Search term: student name or concern title.
 
 **Invalid/alternate entries:**
 
@@ -319,9 +319,9 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Search for Test Student and filter by bullying. | Only matching authorized concerns are displayed. | Matching concern list was displayed. | Passed |
+| 1 | Search for the student name and filter by bullying. | Only matching authorized concerns are displayed. | Matching concern list was displayed. | Passed |
 | 2 | Filter by High-Risk and 2026-2027. | Only high-risk cases in the selected school year are displayed. | High-risk school-year filter worked correctly. | Passed |
-| 3 | (Revision 2) Counselor opens a newly submitted concern, then Test Student views the same concern. | The concern moves from Submitted to Under review when the Guidance Office opens it. Counselor and student screens show one case stage label instead of separate status labels. | Counselor card changed from Submitted to Under review after the concern was opened (e2e flow 5). | Passed |
+| 3 | (Revision 2) Counselor opens a newly submitted concern, then Student views the same concern. | The concern moves from Submitted to Under review when the Guidance Office opens it. Counselor and student screens show one case stage label instead of separate status labels. | Counselor card changed from Submitted to Under review after the concern was opened (e2e flow 5). | Passed |
 
 ### TC_06_TCS_02 - Urgent and follow-up queues
 
@@ -335,7 +335,7 @@ Each scenario records the expected application behavior and the actual result ob
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
 | 1 | Search for a nonexistent concern. | A clear empty state is displayed without an application error. | Empty search state displayed correctly. | Passed |
-| 2 | Open counselor dashboard as Test Student. | Counselor queues and internal case lists are not exposed. | Student access was restricted. | Passed |
+| 2 | Open counselor dashboard as Student. | Counselor queues and internal case lists are not exposed. | Student access was restricted. | Passed |
 
 ---
 
@@ -445,7 +445,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | With only one active guidance counselor, Test Student submits a new concern. | The concern is assigned to that counselor automatically, with the reason "Automatically assigned to the only active guidance counselor." The counselor does not need to assign it manually. | | Pending manual check |
+| 1 | With only one active guidance counselor, Student submits a new concern. | The concern is assigned to that counselor automatically, with the reason "Automatically assigned to the only active guidance counselor." The counselor does not need to assign it manually. | | Pending manual check |
 | 2 | Open the automatically assigned case as the only counselor. | The assignment section is hidden because there is nothing to decide. | | Pending manual check |
 | 3 | Schedule a follow-up as the only counselor. | The follow-up owner is shown as a fixed name instead of a picker. | Follow-up owner was shown as fixed or selectable to match the counselor count (e2e flow 12). | Passed |
 | 4 | With the specialized workflow switched off, open the case-access and staff lists, then try to grant case access to other staff. | Staff and access lists return empty without an error. Granting access is refused as unavailable. The procedure checklist and audit trail still work, so the case can still be closed. | Staff list returned empty, the grant was refused, and the checklist and audit stayed available. | Passed |
@@ -559,10 +559,10 @@ Each scenario records the expected application behavior and the actual result ob
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
 | 1 | Counselor schedules a follow-up and shares the appointment details with the student. | The counselor's follow-up shows "Waiting for the student to confirm." | Waiting-for-confirmation state was shown (e2e flow 12). | Passed |
-| 2 | Test Student selects Request another schedule and submits without an availability note. | The request is blocked with a required-field message in the in-app dialog. | Dialog showed the required-field error (e2e flow 13). | Passed |
-| 3 | Test Student requests another schedule with an availability note. | The request is saved, Test Student sees that they asked for a new schedule, and the counselor sees "Student requested a new schedule" with the note. The follow-up owner is notified. | Request was saved and shown to both users (e2e flows 13 and 14; backend tests). | Passed |
+| 2 | Student selects Request another schedule and submits without an availability note. | The request is blocked with a required-field message in the in-app dialog. | Dialog showed the required-field error (e2e flow 13). | Passed |
+| 3 | Student requests another schedule with an availability note. | The request is saved, Student sees that they asked for a new schedule, and the counselor sees "Student requested a new schedule" with the note. The follow-up owner is notified. | Request was saved and shown to both users (e2e flows 13 and 14; backend tests). | Passed |
 | 4 | Counselor reschedules the follow-up to a new time with a reason. | The student's earlier response is cleared and the follow-up again waits for the student to confirm. | Response was cleared and the follow-up returned to waiting for confirmation (e2e flow 14; backend tests). | Passed |
-| 5 | Test Student confirms the appointment. | The confirmation is recorded and the counselor is notified. | | Pending manual check |
+| 5 | Student confirms the appointment. | The confirmation is recorded and the counselor is notified. | | Pending manual check |
 | 6 | Respond to a hidden or completed follow-up, to another student's follow-up, or from a counselor account. | The response is refused and the follow-up is unchanged. | Invalid responses were refused (backend tests). | Passed |
 
 ### TC_10_TCS_05 - In-app follow-up forms (Revision 2)
@@ -636,7 +636,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 ## PRE REQUISITE
 
-1. Counselor and Test Student accounts are active.
+1. Counselor and Student accounts are active.
 2. Browser notifications or the notification panel is available.
 3. A test concern can be submitted or updated.
 
@@ -663,13 +663,13 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student submits a concern. | Authorized counselors receive a stored notification and the dashboard updates. | Counselor notification was created and displayed. | Passed |
+| 1 | Student submits a concern. | Authorized counselors receive a stored notification and the dashboard updates. | Counselor notification was created and displayed. | Passed |
 
 ### TC_12_TCS_02 - Student status update
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Counselor changes the concern status or records a student-visible update. | Test Student receives a minimized notification without internal case notes. | Student-safe notification was delivered. | Passed |
+| 1 | Counselor changes the concern status or records a student-visible update. | Student receives a minimized notification without internal case notes. | Student-safe notification was delivered. | Passed |
 
 ### TC_12_TCS_03 - Read state and authorization
 
@@ -682,9 +682,9 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student sends a message on their concern. | The counselor receives a "New student message" notification, and the concern card shows a "1 new message" badge until the counselor opens the thread. | Notification was stored and the badge was shown, then cleared after opening (e2e flow 12; backend tests). | Passed |
-| 2 | Counselor replies to Test Student. | Test Student receives a "The Guidance Office sent you a message" notification and a "1 new message" badge on the concern. | Student notification and badge were shown (e2e flow 13; backend tests). | Passed |
-| 3 | Counselor saves an internal note. | Test Student gets no notification and no unread badge for the internal note. | No student notification or badge was created for the internal note (backend tests). | Passed |
+| 1 | Student sends a message on their concern. | The counselor receives a "New student message" notification, and the concern card shows a "1 new message" badge until the counselor opens the thread. | Notification was stored and the badge was shown, then cleared after opening (e2e flow 12; backend tests). | Passed |
+| 2 | Counselor replies to Student. | Student receives a "The Guidance Office sent you a message" notification and a "1 new message" badge on the concern. | Student notification and badge were shown (e2e flow 13; backend tests). | Passed |
+| 3 | Counselor saves an internal note. | Student gets no notification and no unread badge for the internal note. | No student notification or badge was created for the internal note (backend tests). | Passed |
 | 4 | Keep the other user's screen open while a message is sent. | The notification and message thread update live, without a page reload. | | Pending manual check |
 
 ---
@@ -756,13 +756,13 @@ Each scenario records the expected application behavior and the actual result ob
 **Valid entries:**
 
 - Counselor opening an assigned/restricted case.
-- Test Student opening their own student-safe concern view.
+- Student opening their own student-safe concern view.
 - Authorized attachment download.
 - Closure, assignment, assessment, and export actions.
 
 **Invalid/alternate entries:**
 
-- Test Student opening another student's concern by changing the URL ID.
+- Student opening another student's concern by changing the URL ID.
 - Student requesting internal counselor notes.
 - Unauthenticated attachment URL request.
 - Unauthorized case export.
@@ -773,13 +773,13 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student opens their own concern details. | Only student-safe status, next steps, and permitted updates are shown. | Student-safe concern view was returned. | Passed |
+| 1 | Student opens their own concern details. | Only student-safe status, next steps, and permitted updates are shown. | Student-safe concern view was returned. | Passed |
 
 ### TC_14_TCS_02 - Direct-object authorization
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student requests another student's concern or internal report by ID. | Access is denied and no internal data is returned. | Unauthorized direct-object access was blocked. | Passed |
+| 1 | Student requests another student's concern or internal report by ID. | Access is denied and no internal data is returned. | Unauthorized direct-object access was blocked. | Passed |
 | 2 | Request a protected attachment without authorization. | The file is not returned. | Protected attachment access was denied. | Passed |
 
 ### TC_14_TCS_03 - Audit and preservation
@@ -851,8 +851,8 @@ Each scenario records the expected application behavior and the actual result ob
 
 ## PRE REQUISITE
 
-1. Counselor and Test Student accounts are active.
-2. Test Student has an open concern that is not closed, withdrawn, or archived.
+1. Counselor and Student accounts are active.
+2. Student has an open concern that is not closed, withdrawn, or archived.
 3. A test file is available: an allowed PDF or image within the configured size limit.
 
 ## TEST DATA
@@ -870,7 +870,7 @@ Each scenario records the expected application behavior and the actual result ob
 - More than 5 attachments in one message.
 - Internal note with an attachment.
 - Student sending a message with the internal flag set.
-- Another student reading or posting to Test Student's thread.
+- Another student reading or posting to Student's thread.
 - New message on a closed concern.
 
 ## TEST CASE SCENARIOS
@@ -879,16 +879,16 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student opens their concern, writes a message in "Messages with the Guidance Office", and selects Send. | The message appears in the thread as Test Student's own message. | Message was sent and shown in the thread (e2e flow 11). | Passed |
-| 2 | Counselor opens the case, selects Messages, reads Test Student's message, and replies. | The reply appears in the thread. Test Student sees it signed as "Guidance Office", not with the counselor's personal name. | Reply was shown to both users and signed as Guidance Office (e2e flows 12 and 13; backend tests). | Passed |
-| 3 | Test Student sends a message with an allowed PDF attachment, then downloads it again. | The attachment is saved with the message and only authorized users can download it. | Attachment was saved and downloaded by the student (backend tests). | Passed |
+| 1 | Student opens their concern, writes a message in "Messages with the Guidance Office", and selects Send. | The message appears in the thread as Student's own message. | Message was sent and shown in the thread (e2e flow 11). | Passed |
+| 2 | Counselor opens the case, selects Messages, reads Student's message, and replies. | The reply appears in the thread. Student sees it signed as "Guidance Office", not with the counselor's personal name. | Reply was shown to both users and signed as Guidance Office (e2e flows 12 and 13; backend tests). | Passed |
+| 3 | Student sends a message with an allowed PDF attachment, then downloads it again. | The attachment is saved with the message and only authorized users can download it. | Attachment was saved and downloaded by the student (backend tests). | Passed |
 
 ### TC_16_TCS_02 - Counselor internal notes
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Counselor saves an internal note on the thread. | The note is visible to the counselor only. Test Student's thread does not include it. | Internal note was hidden from the student view (backend tests). | Passed |
-| 2 | Test Student sends a message with the internal flag set. | The flag is ignored and the message is saved as a normal visible message. | Student message was saved as not internal (backend tests). | Passed |
+| 1 | Counselor saves an internal note on the thread. | The note is visible to the counselor only. Student's thread does not include it. | Internal note was hidden from the student view (backend tests). | Passed |
+| 2 | Student sends a message with the internal flag set. | The flag is ignored and the message is saved as a normal visible message. | Student message was saved as not internal (backend tests). | Passed |
 | 3 | Counselor tries to attach a file to an internal note. | The request is rejected with a clear message. | Internal note with attachment was rejected (backend tests). | Passed |
 
 ### TC_16_TCS_03 - Invalid messages and access control
@@ -896,7 +896,7 @@ Each scenario records the expected application behavior and the actual result ob
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
 | 1 | Send a blank message. | The message is rejected with "Write a message before sending." | Blank message was rejected (backend tests). | Passed |
-| 2 | Another student opens or posts to Test Student's concern thread. | Access is denied and no messages are returned. | Other-student read and post were denied (backend tests). | Passed |
+| 2 | Another student opens or posts to Student's concern thread. | Access is denied and no messages are returned. | Other-student read and post were denied (backend tests). | Passed |
 | 3 | Close the concern, then try to send another message. | Sending is refused and the thread becomes read-only, with a note to contact the Guidance Office. | Message on a closed concern was refused and replies were turned off (backend tests). | Passed |
 
 ---
@@ -933,7 +933,7 @@ Each scenario records the expected application behavior and the actual result ob
 
 | Scenario# | DETAILS | EXPECTED RESULT | ACTUAL RESULT | REMARKS |
 |---|---|---|---|---|
-| 1 | Test Student submits a concern and answers Yes to an immediate-safety question. | The Guidance Office receives a high-priority email titled "URGENT: Concern #ID needs immediate review", with a link to log in. | Urgent alert email was prepared for the counselor's address with the review link (backend tests, mail mocked). | Passed |
+| 1 | Student submits a concern and answers Yes to an immediate-safety question. | The Guidance Office receives a high-priority email titled "URGENT: Concern #ID needs immediate review", with a link to log in. | Urgent alert email was prepared for the counselor's address with the review link (backend tests, mail mocked). | Passed |
 | 2 | Read the email content. | The email shows only the reference number, submission time, and login link. It does not show the student's name, concern title, or description. | Concern title and description were not in the email (backend tests). | Passed |
 | 3 | Check the receiving mailbox with the live mail settings. | The urgent email arrives in the Guidance Office inbox. | | Pending manual check |
 
