@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import pool from "../config/db.js";
 import { sendPasswordResetEmail, isPasswordResetMailConfigured } from "../services/mailService.js";
 import { getJwtSecret } from "../config/security.js";
+import { normalizeAccountStatus } from "../services/accountAccess.js";
 
 const TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "2h";
 const PASSWORD_RESET_MINUTES = parseInt(process.env.PASSWORD_RESET_MINUTES || "60", 10);
@@ -42,11 +43,6 @@ const issueToken = (user) => {
     );
 };
 
-const normalizeAccountStatus = (status) => {
-    if (!status) return "active";
-    if (status === "approved") return "active";
-    return status;
-};
 
 const buildUploadUrl = (req, storedName) => {
     if (!storedName) return null;

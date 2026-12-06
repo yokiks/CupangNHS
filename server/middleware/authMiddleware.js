@@ -2,8 +2,9 @@ import jwt from "jsonwebtoken";
 import { getJwtSecret } from "../config/security.js";
 import pool from "../config/db.js";
 import { hasPermission } from "../services/permissionService.js";
+import { canAccountUseSystem } from "../services/accountAccess.js";
 
-export const authenticate = (req, res, next) => {
+export const authenticate = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     let token = null;
 
@@ -15,13 +16,33 @@ export const authenticate = (req, res, next) => {
         return res.status(401).json({ message: "Authorization token missing" });
     }
 
+    let decoded;
     try {
-        const decoded = jwt.verify(token, getJwtSecret());
-        req.user = decoded;
-        next();
+        decoded = jwt.verify(token, getJwtSecret());
     } catch (error) {
         return res.status(401).json({ message: "Invalid or expired token" });
     }
+
+    // A valid token is not enough: the account may have been deleted, rejected,
+    // or had its role changed since the token was issued.
+    let account;
+    try {
+        const [rows] = await pool.query(
+            "SELECT role, account_status FROM users WHERE id = ? LIMIT 1",
+            [decoded.id]
+        );
+        account = rows[0];
+    } catch (error) {
+        console.error("authenticate account lookup error:", error);
+        return res.status(500).json({ message: "Unable to verify account." });
+    }
+
+    if (!account || !canAccountUseSystem(account.role, account.account_status)) {
+        return res.status(401).json({ message: "Your account no longer has access. Please sign in again." });
+    }
+
+    req.user = { ...decoded, role: account.role };
+    next();
 };
 
 export const authorize = (roles = []) => {
