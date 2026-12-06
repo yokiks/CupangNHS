@@ -15,7 +15,38 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  // Set when the server rejects a signed-in session (account removed, status
+  // changed, or token expired) so the login page can explain what happened.
+  const [sessionEndedNotice, setSessionEndedNotice] = useState(null)
   const sessionIntervalRef = useRef(null)
+
+  const clearSession = () => {
+    localStorage.removeItem('token')
+    delete axios.defaults.headers.common['Authorization']
+    setUser(null)
+    if (sessionIntervalRef.current) {
+      clearInterval(sessionIntervalRef.current)
+      sessionIntervalRef.current = null
+    }
+  }
+
+  // Any 401 on a request that carried the session token means the session is
+  // no longer valid. Clearing the user makes ProtectedRoute send them to /login.
+  useEffect(() => {
+    const interceptorId = axios.interceptors.response.use(
+      response => response,
+      error => {
+        const sentToken = Boolean(error.config?.headers?.Authorization)
+        const isLoginRequest = (error.config?.url || '').includes('/api/auth/login')
+        if (error.response?.status === 401 && sentToken && !isLoginRequest && localStorage.getItem('token')) {
+          clearSession()
+          setSessionEndedNotice('Your session has ended. Please sign in again.')
+        }
+        return Promise.reject(error)
+      }
+    )
+    return () => axios.interceptors.response.eject(interceptorId)
+  }, [])
 
   useEffect(() => {
     // Check if user is logged in on mount
@@ -63,6 +94,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('token', token)
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
       setUser(user)
+      setSessionEndedNotice(null)
       return { success: true, user }
     } catch (error) {
       return {
@@ -92,13 +124,8 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = () => {
-    localStorage.removeItem('token')
-    delete axios.defaults.headers.common['Authorization']
-    setUser(null)
-    if (sessionIntervalRef.current) {
-      clearInterval(sessionIntervalRef.current)
-      sessionIntervalRef.current = null
-    }
+    clearSession()
+    setSessionEndedNotice(null)
   }
 
   const updateUser = (updates) => {
@@ -111,7 +138,8 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateUser,
-    loading
+    loading,
+    sessionEndedNotice
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

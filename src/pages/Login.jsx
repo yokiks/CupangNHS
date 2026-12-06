@@ -21,7 +21,7 @@ const Login = () => {
   const justRegistered = Boolean(location.state?.registered);
   const [showPassword, setShowPassword] = useState(false);
 
-  const { login } = useAuth();
+  const { login, sessionEndedNotice } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -85,6 +85,12 @@ const Login = () => {
 
               {justRegistered && !error && (
                 <UrgentHelpNotice reason="Your registration was submitted. The Guidance Office will review your account before you can log in." />
+              )}
+
+              {sessionEndedNotice && !error && (
+                <div role="status" className="mb-6 p-4 bg-amber-50 border-l-4 border-amber-500 rounded-lg text-sm font-medium text-amber-800">
+                  {sessionEndedNotice}
+                </div>
               )}
 
               {/* Error */}
