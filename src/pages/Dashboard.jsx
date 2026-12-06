@@ -235,9 +235,9 @@ const Dashboard = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow container mx-auto px-4 py-8 md:py-12">
-        <div className="mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-primary-600 mb-2">
+      <main className="flex-grow container mx-auto px-4 py-6 md:py-12">
+        <div className="mb-6 md:mb-8">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-primary-600 mb-2">
             {user?.role !== 'student' ? `Welcome, ${user?.firstName} ${user?.lastName}!` : 'Submit and track your concerns'}
           </h1>
           <p className="text-gray-600">
@@ -249,7 +249,7 @@ const Dashboard = () => {
           <div className="mb-8">
             <div className="mb-5 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-lg">
               <div className="grid gap-0 lg:grid-cols-[minmax(220px,270px)_1fr]">
-                <div className="flex flex-col items-center justify-center bg-gradient-to-b from-primary-50 to-white px-4 py-5 text-center sm:px-5">
+                <div className="flex flex-row items-center gap-4 bg-gradient-to-b from-primary-50 to-white px-4 py-4 text-left sm:flex-col sm:justify-center sm:gap-0 sm:px-5 sm:py-5 sm:text-center">
                   <label
                     onDragOver={(event) => {
                       event.preventDefault()
@@ -257,7 +257,7 @@ const Dashboard = () => {
                     }}
                     onDragLeave={() => setDraggingPhoto(false)}
                     onDrop={handleProfilePhotoDrop}
-                    className={`relative h-24 w-24 cursor-pointer overflow-hidden rounded-full bg-primary-100 flex items-center justify-center text-2xl font-bold text-primary-700 ring-4 transition sm:h-28 sm:w-28 ${
+                    className={`relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full bg-primary-100 flex items-center justify-center text-2xl font-bold text-primary-700 ring-4 transition focus-within:ring-primary-400 sm:h-28 sm:w-28 ${
                       draggingPhoto ? 'ring-primary-400' : 'ring-white hover:ring-primary-200'
                     }`}
                     aria-label="Upload profile picture"
@@ -271,7 +271,7 @@ const Dashboard = () => {
                     ) : (
                       <span>{user.firstName?.[0]}{user.lastName?.[0]}</span>
                     )}
-                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black bg-opacity-55 py-2 text-xs font-semibold text-white">
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black bg-opacity-55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
                       <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                       Upload
                     </span>
@@ -280,11 +280,12 @@ const Dashboard = () => {
                       accept="image/*"
                       onChange={handleProfilePhotoChange}
                       disabled={uploadingPhoto}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
 
-                  <h2 className="mt-3 max-w-full break-words text-lg font-bold text-gray-900 sm:text-xl">
+                  <div className="min-w-0 sm:flex sm:flex-col sm:items-center">
+                  <h2 className="max-w-full sm:mt-3 break-words text-lg font-bold text-gray-900 sm:text-xl">
                     {user?.firstName} {user?.lastName}
                   </h2>
                   <span className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary-700 shadow-sm ring-1 ring-primary-100">
@@ -294,7 +295,7 @@ const Dashboard = () => {
                     </span>
                   </span>
 
-                  <p className="mt-3 max-w-xs text-xs leading-5 text-gray-600 sm:text-sm">
+                  <p className="mt-3 hidden max-w-xs text-sm leading-5 text-gray-600 sm:block">
                     Tap the circle to upload, crop, zoom, rotate, and preview your student photo.
                   </p>
 
@@ -302,12 +303,13 @@ const Dashboard = () => {
                     <button
                       type="button"
                       onClick={() => setShowPhotoModal(true)}
-                      className="mt-3 inline-flex items-center gap-2 rounded-lg border border-primary-200 bg-white px-3 py-1.5 text-sm font-semibold text-primary-700 transition hover:bg-primary-50"
+                      className="mt-2 inline-flex items-center gap-2 rounded-lg border border-primary-200 bg-white px-3 py-1.5 text-sm sm:mt-3 font-semibold text-primary-700 transition hover:bg-primary-50"
                     >
                       <Eye className="h-4 w-4" aria-hidden="true" />
                       View Picture
                     </button>
                   )}
+                  </div>
                 </div>
 
                 <div className="px-4 py-4 sm:px-5 lg:px-6">
@@ -344,7 +346,7 @@ const Dashboard = () => {
               <>
                 <button
                   onClick={() => setShowForm(!showForm)}
-                  className="px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-lg shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-300"
+                  className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-lg shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300"
                 >
                   {showForm ? 'Cancel' : '+ Submit New Concern'}
                 </button>
@@ -379,17 +381,18 @@ const Dashboard = () => {
 
         {isCounselor && (
           <>
-            <div className="mb-4 flex items-end justify-between gap-3 border-b border-gray-200 pb-3">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-gray-200 pb-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">Administration</p>
                 <h2 className="mt-1 text-xl font-bold text-gray-900">Account and enrollment review</h2>
               </div>
               <p className="hidden max-w-sm text-right text-xs text-gray-500 md:block">Review access requests here before working through the concern queue.</p>
+              <a href="#concern-queue" className="shrink-0 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-primary-100 md:hidden">Jump to concern queue ↓</a>
             </div>
-            <div className="mb-8">
+            <div className="mb-5 sm:mb-8">
               <PendingRegistrations refreshKey={pendingRegistrationRefreshKey} />
             </div>
-            <div className="mb-8">
+            <div className="mb-5 sm:mb-8">
               <RevalidationReview
                 refreshKey={revalidationRefreshKey}
                 onReviewed={() => {
@@ -398,7 +401,7 @@ const Dashboard = () => {
                 }}
               />
             </div>
-            <div className="mb-8">
+            <div className="mb-5 sm:mb-8">
               <StudentAccountManager
                 onStatusUpdated={() => {
                   setPendingRegistrationRefreshKey((key) => key + 1)
@@ -412,6 +415,7 @@ const Dashboard = () => {
         {isSpecializedProfessional ? (
           <SpecializedOperationsDashboard />
         ) : (
+          <div id="concern-queue" className="scroll-mt-20">
           <ConcernList
             isCounselor={isCounselor}
             onViewReport={handleViewReport}
@@ -419,6 +423,7 @@ const Dashboard = () => {
             generatingReport={generatingReport}
             refreshKey={refreshKey}
           />
+          </div>
         )}
       </main>
 
@@ -467,7 +472,7 @@ const Dashboard = () => {
             </div>
 
             <div className="mt-5 flex justify-center">
-              <div className="h-64 w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                 {user.profilePhotoUrl ? (
                   <img
                     src={user.profilePhotoUrl}
@@ -498,7 +503,7 @@ const Dashboard = () => {
 
       {cropImageUrl && user?.role === 'student' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Crop Picture</h2>
               <button

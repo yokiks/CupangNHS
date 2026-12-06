@@ -272,8 +272,8 @@ const SchoolYearManager = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-white rounded-3xl shadow-lg p-6">
-        <h2 className="text-2xl font-bold text-primary-700">Current School Year</h2>
+      <div className="panel">
+        <h2 className="panel-title">Current School Year</h2>
         <p className="text-gray-600 mt-1">Only one school year can be active at a time.</p>
         <div className="mt-4 rounded-2xl border border-primary-100 bg-primary-50 px-5 py-4">
           {loading ? (
@@ -288,8 +288,8 @@ const SchoolYearManager = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-lg p-6">
-        <h2 className="text-2xl font-bold text-primary-700">Create School Year</h2>
+      <div className="panel">
+        <h2 className="panel-title">Create School Year</h2>
         <p className="text-gray-600 mt-1">Creating a new school year activates it and starts annual revalidation.</p>
         <form onSubmit={handleCreate} className="mt-6 flex flex-col sm:flex-row gap-4 items-end">
           <div className="flex-1 w-full">
@@ -337,16 +337,16 @@ const SchoolYearManager = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-3xl shadow-lg p-6">
-        <h2 className="text-2xl font-bold text-primary-700">All School Years</h2>
+      <div className="panel">
+        <h2 className="panel-title">All School Years</h2>
         <p className="text-gray-600 mt-1">
           Past school years are archived for records and cannot be reactivated.
         </p>
 
         {loading ? (
-          <div className="text-center py-12 text-gray-500">Loading school years...</div>
+          <div className="empty-state">Loading school years...</div>
         ) : schoolYears.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">No school years yet.</div>
+          <div className="empty-state">No school years yet.</div>
         ) : (
           <div className="mt-6 space-y-4">
             {schoolYears.map((year) => (

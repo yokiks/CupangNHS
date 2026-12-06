@@ -333,7 +333,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       {isCounselor && <FollowUpQueue onOpenConcern={onViewReport} />}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div className="flex flex-col gap-3">
-          <h2 className="text-2xl font-bold text-primary-600">
+          <h2 className="text-xl sm:text-2xl font-bold text-primary-600">
             {isCounselor ? 'Concern queue' : 'My concerns'}
             <span className="ml-2 align-middle text-sm font-semibold text-gray-500">{filteredConcerns.length} shown</span>
           </h2>
@@ -514,6 +514,17 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
           >
             Try again
           </button>
+        </div>
+      ) : filteredConcerns.length === 0 ? (
+        <div className="empty-state">
+          <p className="font-semibold text-gray-700">
+            {isCounselor ? 'No concerns match this view.' : 'You have not submitted any concerns yet.'}
+          </p>
+          <p className="mt-1">
+            {isCounselor
+              ? 'Try a different filter or check the Records Archive.'
+              : 'Concerns you submit to the Guidance Office will appear here so you can track their progress.'}
+          </p>
         </div>
       ) : (
         <>

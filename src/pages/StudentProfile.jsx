@@ -323,7 +323,7 @@ const StudentProfile = () => {
 
         {showPhotoModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-            <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <h2 className="text-xl font-bold text-gray-900">Student Picture</h2>
                 <button
@@ -338,7 +338,7 @@ const StudentProfile = () => {
                 </button>
               </div>
               <div className="mt-5 flex justify-center">
-                <div className="h-64 w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+                <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                   {student.profilePhotoUrl ? (
                     <img
                       src={student.profilePhotoUrl}

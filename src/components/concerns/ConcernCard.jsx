@@ -118,7 +118,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
       <p className="mb-3 line-clamp-2 text-sm leading-6 text-gray-600">{concern.description}</p>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div className="flex gap-4 text-sm text-gray-500">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500">
           <span>Category: <span className="font-semibold">{concern.categoryLabel || concern.category}</span></span>
           <span>Created: {new Date(concern.createdAt).toLocaleDateString()}</span>
         </div>

@@ -37,6 +37,24 @@
   input::placeholder, textarea::placeholder {
     @apply text-slate-400;
   }
+
+  /* Touch screens: keep every button and select comfortably tappable.
+     Add .tap-exempt to a button that must stay small. */
+  @media (pointer: coarse) {
+    button:not(.tap-exempt),
+    select {
+      min-height: 36px;
+    }
+  }
+
+  /* iOS Safari zooms the page when a focused field's text is under 16px. */
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
 }
 
 @layer components {
@@ -44,6 +62,27 @@
     @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
   }
 
+  /* Top-level content panel (admin sections, school years, lists). */
+  .panel {
+    @apply rounded-2xl bg-white p-4 shadow-lg sm:rounded-3xl sm:p-6;
+  }
+
+  .panel-title {
+    @apply text-xl font-bold text-primary-700 sm:text-2xl;
+  }
+
+  /* Compact "nothing here" / loading message inside a panel. */
+  .empty-state {
+    @apply rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-gray-500 sm:py-10;
+  }
+
+  .btn {
+    @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply btn border border-gray-300 bg-white text-gray-700 hover:bg-gray-50;
+  }
   .section-heading {
     @apply text-xs font-bold uppercase tracking-[0.16em] text-primary-700;
   }

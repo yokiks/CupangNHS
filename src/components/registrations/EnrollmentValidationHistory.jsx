@@ -27,7 +27,7 @@ const EnrollmentValidationHistory = ({ studentId }) => {
 
   if (loading) {
     return (
-      <div className="text-center py-8 text-gray-500">Loading enrollment history...</div>
+      <div className="empty-state">Loading enrollment history...</div>
     )
   }
 
@@ -39,7 +39,7 @@ const EnrollmentValidationHistory = ({ studentId }) => {
 
   if (history.length === 0) {
     return (
-      <div className="text-center py-8 text-gray-500">No approved enrollment validations on record.</div>
+      <div className="empty-state">No approved enrollment validations on record.</div>
     )
   }
 
