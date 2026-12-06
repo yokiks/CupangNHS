@@ -98,22 +98,22 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex justify-between items-center z-10">
-          <h2 className="text-xl font-bold text-primary-600">Concern Details</h2>
+    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
+      <div role="dialog" aria-modal="true" aria-label="Concern details" className="bg-white shadow-2xl w-full max-w-3xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-xl">
+        <div className="sticky top-0 bg-white border-b border-gray-200 px-4 py-3 sm:p-6 flex justify-between items-center gap-3 z-10">
+          <h2 className="text-lg sm:text-xl font-bold text-primary-600">Concern Details</h2>
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-semibold"
+            className="btn-secondary"
           >
             Close
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Title & Status */}
           <div className="flex justify-between items-start">
-            <h3 className="text-2xl font-bold text-gray-800">{concern.title}</h3>
+            <h3 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-gray-800">{concern.title}</h3>
             <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ml-3 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
               {stageLabel(currentStage)}
             </span>
@@ -221,7 +221,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                     <span className="font-semibold">{historyLabel(h.newStatus)}</span>
                     <br />
                     <span className="text-gray-500">
-                      {new Date(h.timestamp).toLocaleString()} &mdash; by {h.changedBy}
+                      {new Date(h.timestamp).toLocaleString()}{h.changedBy ? <> &mdash; by {h.changedBy}</> : null}
                     </span>
                   </div>
                 ))}

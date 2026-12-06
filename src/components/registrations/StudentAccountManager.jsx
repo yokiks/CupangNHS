@@ -137,10 +137,10 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   const totalPages = Math.max(1, Math.ceil(accounts.length / PAGE_SIZE))
 
   return (
-    <div className="bg-white rounded-3xl shadow-lg p-6 mt-10">
+    <div className="panel">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-primary-700">Student Account Management</h2>
+          <h2 className="panel-title">Student Account Management</h2>
           <p className="text-gray-600 mt-1">
             {statusFilter === 'deleted'
               ? 'Viewing deleted student accounts and preserved history.'
@@ -162,14 +162,14 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-gray-500">Loading student accounts...</div>
+        <div className="empty-state">Loading student accounts...</div>
       ) : accounts.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">No student accounts found.</div>
+        <div className="empty-state">No student accounts found.</div>
       ) : (
         <>
           <div className="space-y-4">
             {pagedAccounts.map((account) => (
-            <div key={account.id} className="border border-gray-200 rounded-3xl p-5 shadow-sm">
+            <div key={account.id} className="rounded-2xl border border-gray-200 p-4 shadow-sm sm:rounded-3xl sm:p-5">
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
                 <div>
                   <p className="text-sm text-gray-500">Username: {account.username}</p>
@@ -286,7 +286,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
 
       {selectedPhotoAccount && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Student Picture</h2>
               <button
@@ -301,7 +301,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
               </button>
             </div>
             <div className="mt-5 flex justify-center">
-              <div className="h-64 w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                 {selectedPhotoAccount.profilePhotoUrl ? (
                   <img
                     src={selectedPhotoAccount.profilePhotoUrl}

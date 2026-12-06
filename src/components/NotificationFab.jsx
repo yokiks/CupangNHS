@@ -113,10 +113,10 @@ const NotificationFab = () => {
       {open && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/0"
+            className="fixed inset-0 z-30 bg-black/0"
             onClick={() => setOpen(false)}
           />
-          <div className="fixed bottom-24 right-6 z-50 w-[22rem] max-w-[90vw]">
+          <div className="fixed bottom-20 right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] sm:bottom-24 sm:right-6">
             <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
               <div className="p-4 flex items-center justify-between bg-gradient-to-r from-primary-50 to-white">
                 <div className="flex items-center gap-2">
@@ -181,7 +181,7 @@ const NotificationFab = () => {
 
       <button
         onClick={() => setOpen(!open)}
-        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
+        className="fixed bottom-4 right-4 z-40 w-14 h-14 sm:bottom-6 sm:right-6 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
         aria-label="Open notifications"
       >
         <div className="relative w-full h-full flex items-center justify-center">

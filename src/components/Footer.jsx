@@ -146,35 +146,3 @@ const Footer = () => {
 };
 
 export default Footer;
-
-
-// const Footer = () => {
-//   return (
-//     <footer className="bg-gray-50 border-t border-gray-200 mt-auto">
-//       <div className="container mx-auto px-4 py-6">
-//         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-//           <a 
-//             href="https://www.facebook.com/DepEdTayoCuNHS301420" 
-//             target="_blank" 
-//             rel="noopener noreferrer"
-//             className="flex items-center gap-2 text-blue-600 hover:text-blue-800 transition font-semibold"
-//           >
-//             <img 
-//               src="/images/facebook.png" 
-//               alt="Facebook" 
-//               className="w-6 h-6"
-//             />
-//             DepEd Tayo Cupang NHS – Antipolo City
-//           </a>
-//           <div className="text-center md:text-right text-sm text-gray-600">
-//             <p>© 2025 Cupang National High School. All Rights Reserved.</p>
-//             <p className="mt-1">Web-Based Student Concern Management and Tracking System</p>
-//             <p className="mt-1">Developed by: BSIT</p>
-//           </div>
-//         </div>
-//       </div>
-//     </footer>
-//   )
-// }
-
-// export default Footer

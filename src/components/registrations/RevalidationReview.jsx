@@ -111,9 +111,9 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   )
 
   return (
-    <div className="bg-white rounded-3xl shadow-lg p-6 mt-10">
+    <div className="panel">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-primary-700">Enrollment Revalidation Review</h2>
+        <h2 className="panel-title">Enrollment Revalidation Review</h2>
         <p className="text-gray-600 mt-1">
           Review submitted revalidation requirements and approve or reject enrollment updates.
         </p>
@@ -157,9 +157,9 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
       )}
 
       {loading ? (
-        <div className="text-center py-12 text-gray-500">Loading revalidation requests...</div>
+        <div className="empty-state">Loading revalidation requests...</div>
       ) : requests.length === 0 && studentsAwaitingSubmission.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">No pending revalidation requests.</div>
+        <div className="empty-state">No pending revalidation requests.</div>
       ) : requests.length > 0 ? (
         <>
           <div className="mb-4">
@@ -167,7 +167,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
           </div>
           <div className="space-y-4">
             {pagedRequests.map((request) => (
-              <div key={request.id} className="border border-gray-200 rounded-3xl p-5 shadow-sm">
+              <div key={request.id} className="rounded-2xl border border-gray-200 p-4 shadow-sm sm:rounded-3xl sm:p-5">
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm text-gray-500">Username: {request.student.username}</p>
@@ -267,7 +267,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
           <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
         </>
       ) : studentsAwaitingSubmission.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
+        <div className="empty-state">
           No submitted revalidation requests awaiting review.
         </div>
       ) : (

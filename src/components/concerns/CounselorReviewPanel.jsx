@@ -47,6 +47,18 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   const unreadBadge = !messagesSeen && unreadMessages > 0 ? unreadMessages : 0
   const dialogRef = useRef(null)
   const closeButtonRef = useRef(null)
+  const tabNavRef = useRef(null)
+
+  // Keep the active workflow tab visible in the horizontally scrolling tab strip (phones).
+  useEffect(() => {
+    const nav = tabNavRef.current
+    const tab = nav?.querySelector(`[data-tab="${activeTab}"]`)
+    if (!nav || !tab) return
+    const navBox = nav.getBoundingClientRect()
+    const tabBox = tab.getBoundingClientRect()
+    const left = nav.scrollLeft + (tabBox.left - navBox.left) - (navBox.width - tabBox.width) / 2
+    nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+  }, [activeTab])
 
   useEffect(() => {
     if (!data || !dialogRef.current) return undefined
@@ -210,40 +222,41 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   ]
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white shadow-2xl w-full max-w-4xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-xl">
         {/* Header */}
-        <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex justify-between items-center z-10">
+        <div className="sticky top-0 bg-white border-b border-gray-200 p-4 sm:p-6 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center z-10">
           <div className="min-w-0">
-            <h2 id="concern-review-title" className="text-xl font-bold text-primary-600">Concern Review</h2>
+            <h2 id="concern-review-title" className="text-lg sm:text-xl font-bold text-primary-600">Concern Review</h2>
             <p className="mt-1 max-w-xl truncate text-sm text-gray-600" title={concern.title}>{concern.title}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0">
             <button
               onClick={handleSave}
               disabled={saving}
-              className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition font-semibold disabled:opacity-50 flex items-center gap-2"
+              className="px-3 sm:px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {saving && <Spinner />}
               {saving ? 'Saving...' : 'Save'}
             </button>
             <button
               onClick={handlePrintReport}
-              className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-semibold"
+              aria-label="Print Report"
+              className="px-3 sm:px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition font-semibold"
             >
-              Print Report
+              Print<span className="hidden sm:inline"> Report</span>
             </button>
             <button
               onClick={onClose}
               ref={closeButtonRef}
-              className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-semibold"
+              className="btn-secondary px-3 sm:px-4"
             >
               Close
             </button>
           </div>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
           {urgentAlert && (
             <section className={`rounded-xl border-2 p-4 ${urgentAlert.acknowledged ? 'border-gray-300 bg-gray-50' : 'border-red-500 bg-red-50'}`}>
               <h3 className={`font-bold ${urgentAlert.acknowledged ? 'text-gray-900' : 'text-red-900'}`}>
@@ -319,9 +332,9 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
             </div>
           </details>
 
-          <nav className="sticky top-[76px] z-10 -mx-2 flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1 shadow-sm" aria-label="Concern review sections">
+          <nav ref={tabNavRef} className="z-10 -mx-2 flex sm:sticky sm:top-[76px] gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1 shadow-sm" aria-label="Concern review sections">
             {workflowSteps.map(([key, number, label]) => (
-              <button key={key} type="button" onClick={() => setActiveTab(key)} className={`flex min-w-max items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
+              <button key={key} type="button" data-tab={key} aria-current={activeTab === key ? 'step' : undefined} onClick={() => setActiveTab(key)} className={`flex min-w-max items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${activeTab === key ? 'bg-white/20' : 'bg-gray-100'}`}>{number}</span>
                 {label}
                 {key === 'messages' && unreadBadge > 0 && <span className="rounded-full bg-blue-600 px-1.5 text-xs text-white" aria-label={`${unreadBadge} new`}>{unreadBadge}</span>}
@@ -510,7 +523,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
                     <span className="font-semibold">{historyLabel(h.newStatus)}</span>
                     <br />
                     <span className="text-gray-500">
-                      {new Date(h.timestamp).toLocaleString()} &mdash; by {h.changedBy}
+                      {new Date(h.timestamp).toLocaleString()}{h.changedBy ? <> &mdash; by {h.changedBy}</> : null}
                     </span>
                   </div>
                 ))}

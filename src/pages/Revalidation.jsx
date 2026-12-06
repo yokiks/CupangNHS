@@ -119,15 +119,15 @@ const Revalidation = () => {
   return (
     <PageBackground>
       <Navbar />
-      <main className="flex-grow container mx-auto px-4 py-10 md:py-14">
-        <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-xl p-8 md:p-12">
-          <h1 className="text-3xl font-bold text-primary-700 mb-4">Enrollment Revalidation Required</h1>
+      <main className="flex-grow container mx-auto px-3 py-6 sm:px-4 md:py-14">
+        <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-xl p-5 sm:p-8 md:p-12">
+          <h1 className="text-2xl sm:text-3xl font-bold text-primary-700 mb-4">Enrollment Revalidation Required</h1>
           <p className="text-gray-600 mb-6">
             Your account requires enrollment revalidation before you can submit concerns. Upload your updated school ID or enrollment proof below.
           </p>
 
           <div className="space-y-4 mb-8">
-            <div className="rounded-2xl border border-gray-200 p-5 bg-gray-50">
+            <div className="rounded-2xl border border-gray-200 p-4 sm:p-5 bg-gray-50">
               <h2 className="font-semibold text-gray-900 mb-2">Registration Summary</h2>
               {summaryLoading ? (
                 <p className="text-gray-500">Loading enrollment summary...</p>
