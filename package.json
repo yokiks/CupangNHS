@@ -11,6 +11,7 @@
     "dev:all": "concurrently \"npm run dev\" \"npm run server\"",
     "test:integration": "npm --prefix server run test",
     "test:e2e": "npx playwright test",
+    "uat:pdf": "node scripts/build-uat-pdf.mjs",
     "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build"
   },
   "dependencies": {
