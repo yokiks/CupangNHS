@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 
 const emptyClosure = { closureReason: '', caseOutcome: '', interventionDisposition: '', referralDisposition: '', followUpDisposition: '', residualRisk: '', studentSafeSummary: '' }
 const routineClosureEnglish = {
@@ -29,6 +30,7 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
   const [review, setReview] = useState(null)
   const [form, setForm] = useState(emptyClosure)
   const [busy, setBusy] = useState(false)
+  const openDialog = useFormDialog()
 
   const load = () => axios.get(`/api/concerns/${concernId}/disposition`).then(result => setData(result.data)).catch(() => showToast('Unable to load closure and records status.', 'error'))
   useEffect(() => { load() }, [concernId, refreshKey])
@@ -54,50 +56,61 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
     finally { setBusy(false) }
   }
   const close = async () => {
-    if (!window.confirm('Close this case using the recorded dispositions and student-safe summary?')) return
+    const confirmed = await openDialog({
+      title: 'Close this case?',
+      description: 'The case will be closed with the recorded dispositions, and the student will see the closing summary. It becomes read-only until formally reopened.',
+      submitLabel: 'Close case',
+    })
+    if (!confirmed) return
     setBusy(true)
     try { await axios.post(`/api/concerns/${concernId}/close`, form); setForm(emptyClosure); await refresh(); showToast('Case closed through controlled closure.', 'success') }
     catch (error) { setReview(error.response?.data?.checklist || review); showToast(error.response?.data?.message || 'Unable to close case.', 'error') }
     finally { setBusy(false) }
   }
   const reopen = async () => {
-    const reason = window.prompt('Reason for reopening this case:')
-    if (!reason?.trim()) return
-    const targetStage = window.prompt('Return stage: assessed, active_intervention, or follow_up', 'assessed')
-    if (!targetStage) return
-    setBusy(true)
-    try { await axios.post(`/api/concerns/${concernId}/reopen`, { reason, targetStage }); setReview(null); await refresh(); showToast('Case reopened with history preserved.', 'success') }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to reopen case.', 'error') }
-    finally { setBusy(false) }
+    const done = await openDialog({
+      title: 'Reopen case',
+      description: 'The closure stays in the case history.',
+      submitLabel: 'Reopen case',
+      fields: [
+        { name: 'reason', label: 'Reason for reopening', type: 'textarea', required: true },
+        { name: 'targetStage', label: 'Return the case to', type: 'select', defaultValue: 'assessed', options: [
+          { value: 'assessed', label: 'Assessed (plan a new response)' },
+          { value: 'active_intervention', label: 'Active intervention' },
+          { value: 'follow_up', label: 'Follow-up' },
+        ] },
+      ],
+      onSubmit: values => axios.post(`/api/concerns/${concernId}/reopen`, values),
+    })
+    if (!done) return
+    setReview(null); await refresh(); showToast('Case reopened with history preserved.', 'success')
   }
   const decide = async (requestId, decision) => {
-    const decisionNote = window.prompt(`Internal decision note for ${decision}:`)
-    if (!decisionNote?.trim()) return
-    const studentDecisionNote = window.prompt('Student-safe decision explanation:')
-    if (!studentDecisionNote?.trim()) return
-    const continuingSchoolAction = window.prompt('Continuing school action, or state that none is required:')
-    if (!continuingSchoolAction?.trim()) return
-    setBusy(true)
-    try { await axios.patch(`/api/concerns/${concernId}/withdrawal-request/${requestId}`, { decision, decisionNote, studentDecisionNote, continuingSchoolAction }); await refresh(); showToast(`Withdrawal request ${decision}.`, 'success') }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to decide withdrawal request.', 'error') }
-    finally { setBusy(false) }
+    const done = await openDialog({
+      title: decision === 'approved' ? 'Approve withdrawal request' : 'Reject withdrawal request',
+      submitLabel: decision === 'approved' ? 'Approve' : 'Reject',
+      tone: decision === 'approved' ? 'primary' : 'danger',
+      fields: [
+        { name: 'decisionNote', label: 'Internal decision note', type: 'textarea', required: true, help: 'Visible to the Guidance Office only.' },
+        { name: 'studentDecisionNote', label: 'Explanation for the student', type: 'textarea', required: true, help: 'The student will see this.' },
+        { name: 'continuingSchoolAction', label: 'Continuing school action', type: 'textarea', required: true, defaultValue: 'None required.' },
+      ],
+      onSubmit: values => axios.patch(`/api/concerns/${concernId}/withdrawal-request/${requestId}`, { decision, ...values }),
+    })
+    if (!done) return
+    await refresh(); showToast(`Withdrawal request ${decision}.`, 'success')
   }
-  const archive = async () => {
-    const reason = window.prompt('Records archive reason:')
-    if (!reason?.trim()) return
-    setBusy(true)
-    try { await axios.post(`/api/concerns/${concernId}/archive`, { reason }); await refresh(); showToast('Case moved to records archive.', 'success') }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to archive case.', 'error') }
-    finally { setBusy(false) }
+  const askReason = ({ title, label, submitLabel, url, success }) => async () => {
+    const done = await openDialog({
+      title, submitLabel,
+      fields: [{ name: 'reason', label, type: 'textarea', required: true }],
+      onSubmit: values => axios.post(url, values),
+    })
+    if (!done) return
+    await refresh(); showToast(success, 'success')
   }
-  const unarchive = async () => {
-    const reason = window.prompt('Reason for returning this record from archive:')
-    if (!reason?.trim()) return
-    setBusy(true)
-    try { await axios.post(`/api/concerns/${concernId}/unarchive`, { reason }); await refresh(); showToast('Record returned from archive.', 'success') }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to unarchive record.', 'error') }
-    finally { setBusy(false) }
-  }
+  const archive = askReason({ title: 'Move to records archive', label: 'Archive reason', submitLabel: 'Archive', url: `/api/concerns/${concernId}/archive`, success: 'Case moved to records archive.' })
+  const unarchive = askReason({ title: 'Return record from archive', label: 'Reason for returning this record', submitLabel: 'Return from archive', url: `/api/concerns/${concernId}/unarchive`, success: 'Record returned from archive.' })
 
   const readinessGuidance = {
     assessment: { where: 'Assessment tab → Structured assessment', tab: 'assessment', label: 'Open assessment' },

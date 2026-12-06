@@ -12,6 +12,16 @@ const COUNSELOR_PASSWORD = "Guidance@CuNHS!";
 
 const CONCERN_TITLE = `E2E Concern ${ts}`;
 const CONCERN_DESC = "This concern was created by an automated E2E test.";
+const STUDENT_MESSAGE = `I forgot to mention the missed classes were in week 3 (${ts}).`;
+const COUNSELOR_REPLY = `Thank you. Let us meet to plan tutoring (${ts}).`;
+const futureLocal = days => {
+    const date = new Date(Date.now() + days * 86400000);
+    date.setHours(10, 0, 0, 0);
+    const offset = date.getTimezoneOffset() * 60000;
+    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+};
+const FOLLOW_UP_TIME = futureLocal(3);
+const RESCHEDULED_TIME = futureLocal(5);
 let browserErrors = [];
 
 async function loginAsStudent(page) {
@@ -168,7 +178,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(page.getByText(CONCERN_TITLE)).toBeVisible({ timeout: 10000 });
 
         const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
-        await expect(card.locator("span.bg-gray-100")).toContainText("Pending");
+        await expect(card.getByTestId("concern-stage")).toHaveText("Submitted");
     });
 
     test("4. Counselor logs in and sees all concerns", async ({ page }) => {
@@ -178,15 +188,19 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(page.getByText(CONCERN_TITLE)).toBeVisible({ timeout: 10000 });
     });
 
-    test("5. Counselor updates concern status to Read", async ({ page }) => {
+    test("5. Opening a new concern marks it as seen by the Guidance Office", async ({ page }) => {
         await loginAsCounselor(page);
 
         const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
-        await expect(card).toBeVisible({ timeout: 10000 });
+        await expect(card.getByTestId("concern-stage")).toHaveText("Submitted", { timeout: 10000 });
+        await expect(card.getByRole("button", { name: /Mark as/i })).toHaveCount(0);
 
-        await card.getByRole("button", { name: /Mark as Read/i }).click();
+        await card.getByRole("button", { name: /View \/ Review/i }).click();
+        const panel = page.locator(".fixed.inset-0.bg-black");
+        await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
+        await panel.getByRole("button", { name: "Close", exact: true }).click();
 
-        await expect(card.locator("span.bg-blue-100")).toBeVisible({ timeout: 10000 });
+        await expect(card.getByTestId("concern-stage")).toHaveText("Under review", { timeout: 10000 });
     });
 
     test("6. Counselor opens review panel and saves report", async ({ page }) => {
@@ -260,6 +274,11 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await panel.getByRole("button", { name: /Plan response/ }).click();
         await expect(panel.getByText(/Coordination \(\d+\)/)).toBeVisible();
 
+        // Single-counselor setup: the procedure checklist stays, specialized-staff access is hidden.
+        await panel.getByRole("button", { name: /Assess and classify/ }).click();
+        await expect(panel.getByText("Procedure checklist and audit trail")).toBeVisible({ timeout: 10000 });
+        await expect(panel.getByRole("button", { name: "Grant scoped access" })).toHaveCount(0);
+
         await panel.getByRole("button", { name: "Close", exact: true }).click();
     });
 
@@ -282,5 +301,86 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(popup.locator("body")).toContainText("STUDENT CONCERN REPORT", { timeout: 15000 });
         await expect(popup.locator("body")).toContainText("CONCERN DETAILS");
         await popup.close();
+    });
+
+    test("11. Student sends a follow-up message on the concern", async ({ page }) => {
+        await loginAsStudent(page);
+        await page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE }).click();
+        await expect(page.getByText("Messages with the Guidance Office")).toBeVisible({ timeout: 10000 });
+
+        await page.getByPlaceholder("Write a message...").fill(STUDENT_MESSAGE);
+        await page.getByRole("button", { name: "Send", exact: true }).click();
+        await expect(page.getByText(STUDENT_MESSAGE)).toBeVisible({ timeout: 10000 });
+    });
+
+    test("12. Counselor sees the new-message badge, replies, and shares a follow-up", async ({ page }) => {
+        await loginAsCounselor(page);
+        const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
+        await expect(card.getByText(/1 new message/)).toBeVisible({ timeout: 10000 });
+
+        await card.getByRole("button", { name: /View \/ Review/i }).click();
+        const panel = page.locator(".fixed.inset-0.bg-black");
+        await panel.getByRole("button", { name: /Messages/ }).click();
+        await expect(panel.getByText(STUDENT_MESSAGE)).toBeVisible({ timeout: 10000 });
+        await panel.getByPlaceholder("Write a message...").fill(COUNSELOR_REPLY);
+        await panel.getByRole("button", { name: "Send", exact: true }).click();
+        await expect(panel.getByText(COUNSELOR_REPLY)).toBeVisible({ timeout: 10000 });
+
+        await panel.getByRole("button", { name: /Follow up/ }).click();
+        // One counselor shows a fixed owner; several counselors show a picker.
+        const singleOwner = panel.getByText(/Follow-up owner:/);
+        const ownerSelect = panel.locator("select").filter({ hasText: "Follow-up owner" });
+        await expect(singleOwner.or(ownerSelect.locator("option").nth(1))).toBeAttached({ timeout: 10000 });
+        if (!(await singleOwner.count())) await ownerSelect.selectOption({ index: 1 });
+        await panel.locator('input[type="datetime-local"]').fill(FOLLOW_UP_TIME);
+        await panel.getByPlaceholder("Planned next action").fill("Check in on math tutoring progress.");
+        await panel.getByLabel(/Share approved appointment details/).check();
+        await panel.getByPlaceholder("Student-safe appointment note").fill("Please visit the Guidance Office.");
+        await panel.getByRole("button", { name: "Schedule follow-up" }).click();
+        await expect(panel.getByText("Waiting for the student to confirm.")).toBeVisible({ timeout: 10000 });
+    });
+
+    test("13. Student reads the reply and asks for another schedule", async ({ page }) => {
+        await loginAsStudent(page);
+        const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
+        await expect(card.getByText(/1 new message/)).toBeVisible({ timeout: 10000 });
+        await card.click();
+        await expect(page.getByText(COUNSELOR_REPLY)).toBeVisible({ timeout: 10000 });
+
+        await page.getByRole("button", { name: "Request another schedule" }).click();
+        const dialog = page.getByRole("dialog", { name: "Request another schedule" });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: "Send request" }).click();
+        await expect(dialog.getByRole("alert")).toContainText("required");
+        await dialog.getByLabel(/When are you available/).fill("Tuesday afternoon after 3 PM.");
+        await dialog.getByRole("button", { name: "Send request" }).click();
+        await expect(dialog).not.toBeVisible();
+        await expect(page.getByText(/You asked for a new schedule/)).toBeVisible({ timeout: 10000 });
+    });
+
+    test("14. Counselor reschedules and completes the follow-up with in-app forms", async ({ page }) => {
+        await loginAsCounselor(page);
+        const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
+        await card.getByRole("button", { name: /View \/ Review/i }).click();
+        const panel = page.locator(".fixed.inset-0.bg-black");
+        await panel.getByRole("button", { name: /Follow up/ }).click();
+        await expect(panel.getByText(/Student requested a new schedule/)).toBeVisible({ timeout: 10000 });
+
+        await panel.getByRole("button", { name: "Reschedule", exact: true }).click();
+        let dialog = page.getByRole("dialog", { name: "Reschedule follow-up" });
+        await expect(dialog).toContainText("Tuesday afternoon");
+        await dialog.getByLabel(/New date and time/).fill(RESCHEDULED_TIME);
+        await dialog.getByLabel(/Reason for the change/).fill("Moved to the student's requested time.");
+        await dialog.getByRole("button", { name: "Save new schedule" }).click();
+        await expect(dialog).not.toBeVisible({ timeout: 10000 });
+        await expect(panel.getByText("Waiting for the student to confirm.")).toBeVisible({ timeout: 10000 });
+
+        await panel.getByRole("button", { name: "Complete", exact: true }).click();
+        dialog = page.getByRole("dialog", { name: "Complete follow-up" });
+        await dialog.getByLabel(/Progress and outcome/).fill("Student is attending tutoring.");
+        await dialog.getByLabel(/Next action or disposition/).fill("Monitor until the end of the quarter.");
+        await dialog.getByRole("button", { name: "Record outcome" }).click();
+        await expect(dialog).not.toBeVisible({ timeout: 10000 });
+        await expect(panel.getByText("Student is attending tutoring.")).toBeVisible({ timeout: 10000 });
     });
 });

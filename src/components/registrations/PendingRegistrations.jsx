@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 import { downloadProtectedFile } from '../../utils/secureFiles'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
 
 const STATUS_LABELS = {
@@ -23,6 +24,7 @@ const PendingRegistrations = ({ refreshKey }) => {
   const [actionLoading, setActionLoading] = useState(null)
   const [currentPage, setCurrentPage] = useState(1)
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
 
   const fetchRegistrations = async () => {
     setLoading(true)
@@ -56,12 +58,16 @@ const PendingRegistrations = ({ refreshKey }) => {
 
   const handleApprove = (id) => executeAction(`/api/auth/registrations/${id}/approve`, 'patch')
 
-  const handleReject = (id) => {
-    const reason = window.prompt('Enter a reason for rejection (optional):')
-    if (reason === null) {
-      return
-    }
-    executeAction(`/api/auth/registrations/${id}/reject`, 'patch', { reason })
+  const handleReject = async (id) => {
+    const values = await openDialog({
+      title: 'Reject registration',
+      description: 'The student will not be able to log in. They can contact the Guidance Office for help.',
+      submitLabel: 'Reject',
+      tone: 'danger',
+      fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', help: 'Shared with the student so they know what to fix.' }],
+    })
+    if (!values) return
+    executeAction(`/api/auth/registrations/${id}/reject`, 'patch', { reason: values.reason })
   }
 
   const pagedRegistrations = useMemo(() => {

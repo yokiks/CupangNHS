@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useFormDialog } from '../components/FormDialog'
 import { BadgeCheck, BookOpen, CalendarDays, Eye, Mail, UploadCloud, UserRound } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -46,12 +47,14 @@ const StudentInfoItem = ({ icon: Icon, label, value }) => (
 const Dashboard = () => {
   const { user, updateUser } = useAuth()
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
   const [showForm, setShowForm] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [pendingRegistrationRefreshKey, setPendingRegistrationRefreshKey] = useState(0)
   const [revalidationRefreshKey, setRevalidationRefreshKey] = useState(0)
   const [reviewConcernId, setReviewConcernId] = useState(null)
   const [reviewConcernDeleted, setReviewConcernDeleted] = useState(false)
+  const [reviewUnreadMessages, setReviewUnreadMessages] = useState(0)
   const [generatingReport, setGeneratingReport] = useState(false)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [removingPhoto, setRemovingPhoto] = useState(false)
@@ -88,6 +91,14 @@ const Dashboard = () => {
 
   const handleViewReport = useCallback((concern, isDeletedView = false) => {
     setReviewConcernId(concern.id)
+    setReviewUnreadMessages(concern.unreadMessages || 0)
+    // Opening a new concern tells the student it has been seen, replacing the
+    // old manual "Mark as Read" button.
+    if (isCounselor && concern.status === 'pending') {
+      axios.patch(`/api/concerns/${concern.id}`, { status: 'read' })
+        .then(() => window.dispatchEvent(new CustomEvent('concerns:refresh')))
+        .catch(() => {})
+    }
     setReviewConcernDeleted(!isCounselor && (concern.status === 'deleted' || concern.recordState === 'archived' || isDeletedView))
   }, [isCounselor])
 
@@ -203,9 +214,9 @@ const Dashboard = () => {
   }
 
   const handleRemoveProfilePhoto = async () => {
-    if (!user?.profilePhotoUrl || !window.confirm('Remove your profile picture?')) {
-      return
-    }
+    if (!user?.profilePhotoUrl) return
+    const confirmed = await openDialog({ title: 'Remove your profile picture?', submitLabel: 'Remove', tone: 'danger' })
+    if (!confirmed) return
 
     setRemovingPhoto(true)
     try {
@@ -423,6 +434,7 @@ const Dashboard = () => {
         ) : isCounselor ? (
           <CounselorReviewPanel
             concernId={reviewConcernId}
+            unreadMessages={reviewUnreadMessages}
             onClose={() => {
               setReviewConcernId(null)
               setRefreshKey((key) => key + 1)

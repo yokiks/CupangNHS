@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000
+    },
+    {
+      "name": "demo-backend",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--env-file=server/.env.test", "tests/demo/start-demo-server.mjs"],
+      "port": 5200,
+      "autoPort": false
+    },
+    {
+      "name": "demo-frontend",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tests/demo/start-demo-frontend.mjs"],
+      "port": 3200,
+      "autoPort": false
+    }
+  ]
+}

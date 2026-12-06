@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog, toLocalInputValue } from '../FormDialog'
 
 const emptyForm = { assignedOwnerId: '', dueAt: '', contactType: 'Guidance session', nextAction: '', studentVisible: false, studentNote: '' }
 const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
@@ -11,6 +12,7 @@ const FollowUpSection = ({ concernId, onChanged }) => {
   const [followUps, setFollowUps] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [busy, setBusy] = useState(false)
+  const openDialog = useFormDialog()
 
   const load = async () => {
     try {
@@ -39,38 +41,56 @@ const FollowUpSection = ({ concernId, onChanged }) => {
     finally { setBusy(false) }
   }
   const complete = async item => {
-    const progressOutcome = window.prompt('Progress and outcome:')
-    if (!progressOutcome?.trim()) return
-    const remainingRisk = window.prompt('Remaining risk or “None identified”:')
-    if (!remainingRisk?.trim()) return
-    const nextAction = window.prompt('Next action or disposition:')
-    if (!nextAction?.trim()) return
-    const nextDate = window.prompt('Next follow-up date/time (optional, YYYY-MM-DDTHH:mm):')
-    setBusy(true)
-    try {
-      await axios.post(`/api/concerns/${concernId}/follow-ups/${item.id}/complete`, {
-        progressOutcome, remainingRisk, nextAction,
-        nextFollowUpAt: nextDate ? new Date(nextDate).toISOString() : null,
-      })
-      await refreshAll(); showToast('Follow-up completed and outcome recorded.', 'success')
-    } catch (error) { showToast(error.response?.data?.message || 'Unable to complete follow-up.', 'error') }
-    finally { setBusy(false) }
+    const done = await openDialog({
+      title: 'Complete follow-up',
+      description: `${item.contactType || 'Follow-up'} · ${item.dueAt ? new Date(item.dueAt).toLocaleString() : 'unscheduled'}`,
+      submitLabel: 'Record outcome',
+      fields: [
+        { name: 'progressOutcome', label: 'Progress and outcome', type: 'textarea', required: true },
+        { name: 'remainingRisk', label: 'Remaining risk', type: 'textarea', required: true, defaultValue: 'None identified', help: 'Write "None identified" if there is no remaining risk.' },
+        { name: 'nextAction', label: 'Next action or disposition', type: 'textarea', required: true },
+        { name: 'nextFollowUpAt', label: 'Schedule the next follow-up', type: 'datetime-local', help: 'Leave blank if no further follow-up is needed.' },
+      ],
+      onSubmit: values => axios.post(`/api/concerns/${concernId}/follow-ups/${item.id}/complete`, {
+        progressOutcome: values.progressOutcome, remainingRisk: values.remainingRisk, nextAction: values.nextAction,
+        nextFollowUpAt: values.nextFollowUpAt ? new Date(values.nextFollowUpAt).toISOString() : null,
+      }),
+    })
+    if (!done) return
+    await refreshAll(); showToast('Follow-up completed and outcome recorded.', 'success')
+  }
+  const STATUS_COPY = {
+    scheduled: { title: 'Reschedule follow-up', submit: 'Save new schedule', reason: 'Reason for the change' },
+    cancelled: { title: 'Cancel follow-up', submit: 'Cancel follow-up', reason: 'Reason for cancelling' },
+    missed: { title: 'Mark follow-up as missed', submit: 'Mark missed', reason: 'What happened?' },
   }
   const change = async (item, status = 'scheduled') => {
-    const owner = window.prompt('Assigned owner ID:', item.assignedOwnerId || assignees[0]?.id || '')
-    const date = window.prompt('Due date/time (YYYY-MM-DDTHH:mm):', item.dueAt ? new Date(item.dueAt).toISOString().slice(0, 16) : '')
-    const reason = window.prompt(status === 'scheduled' ? 'Reschedule/migration review reason:' : `Reason for ${status}:`)
-    if (!owner || !date || !reason?.trim()) return
-    setBusy(true)
-    try {
-      await axios.patch(`/api/concerns/${concernId}/follow-ups/${item.id}`, {
-        assignedOwnerId: Number(owner), dueAt: new Date(date).toISOString(), status, reason,
+    const copy = STATUS_COPY[status]
+    const ownerField = assignees.length > 1
+      ? [{ name: 'assignedOwnerId', label: 'Follow-up owner', type: 'select', required: true, defaultValue: String(item.assignedOwnerId || assignees[0]?.id || ''), options: assignees.map(user => ({ value: String(user.id), label: `${user.firstName} ${user.lastName}` })) }]
+      : []
+    const rescheduleRequest = item.studentResponse === 'reschedule_requested' && item.studentResponseNote
+      ? ` The student asked: "${item.studentResponseNote}"` : ''
+    const done = await openDialog({
+      title: copy.title,
+      description: `${item.contactType || 'Follow-up'} · currently ${item.dueAt ? new Date(item.dueAt).toLocaleString() : 'unscheduled'}.${rescheduleRequest}`,
+      submitLabel: copy.submit,
+      tone: status === 'scheduled' ? 'primary' : 'danger',
+      fields: [
+        ...ownerField,
+        ...(status === 'scheduled' || !item.dueAt ? [{ name: 'dueAt', label: status === 'scheduled' ? 'New date and time' : 'Date and time', type: 'datetime-local', required: true, defaultValue: toLocalInputValue(item.dueAt) }] : []),
+        { name: 'reason', label: copy.reason, type: 'textarea', required: true },
+        ...(status === 'scheduled' && item.studentVisible ? [{ name: 'studentNote', label: 'Appointment note for the student', type: 'textarea', required: true, defaultValue: item.studentNote || '' }] : []),
+      ],
+      onSubmit: values => axios.patch(`/api/concerns/${concernId}/follow-ups/${item.id}`, {
+        assignedOwnerId: Number(values.assignedOwnerId || item.assignedOwnerId || assignees[0]?.id),
+        dueAt: new Date(values.dueAt || item.dueAt).toISOString(), status, reason: values.reason,
         contactType: item.contactType || 'Guidance session', nextAction: item.nextAction || 'Review follow-up requirement.',
-        studentVisible: item.studentVisible, studentNote: item.studentNote,
-      })
-      await refreshAll(); showToast('Follow-up updated.', 'success')
-    } catch (error) { showToast(error.response?.data?.message || 'Unable to update follow-up.', 'error') }
-    finally { setBusy(false) }
+        studentVisible: item.studentVisible, studentNote: values.studentNote || item.studentNote,
+      }),
+    })
+    if (!done) return
+    await refreshAll(); showToast('Follow-up updated.', 'success')
   }
 
   return <section className="rounded-xl border border-cyan-200 bg-cyan-50/40 p-4">
@@ -88,10 +108,13 @@ const FollowUpSection = ({ concernId, onChanged }) => {
     <div className="mt-4 space-y-2">{followUps.map(item => <article key={item.id} className={`rounded-lg border p-3 text-sm ${item.dueState === 'overdue' ? 'border-red-300 bg-red-50' : item.legacyRequirement ? 'border-amber-300 bg-amber-50' : 'bg-white'}`}>
       <div className="flex flex-wrap justify-between gap-2"><strong>{item.contactType || 'Unscheduled legacy requirement'}</strong><span className="font-bold">{label(item.dueState)}</span></div>
       <p className="text-xs text-gray-600">Owner: {item.assignedOwnerName || 'Needs assignment'} · Due: {item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Needs scheduling'}</p>
+      {item.studentVisible && item.studentResponse === 'confirmed' && <p className="mt-1 text-xs font-bold text-green-700">✓ Student confirmed attendance{item.studentRespondedAt ? ` (${new Date(item.studentRespondedAt).toLocaleString()})` : ''}</p>}
+      {item.studentVisible && item.studentResponse === 'reschedule_requested' && <p className="mt-1 rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">Student requested a new schedule: “{item.studentResponseNote}”</p>}
+      {item.studentVisible && !item.studentResponse && ['scheduled', 'due'].includes(item.status) && <p className="mt-1 text-xs text-gray-500">Waiting for the student to confirm.</p>}
       {item.nextAction && <p className="mt-1"><b>Next action:</b> {item.nextAction}</p>}
       {item.progressOutcome && <p className="mt-1"><b>Outcome:</b> {item.progressOutcome}</p>}
       {item.remainingRisk && <p className="mt-1"><b>Remaining risk:</b> {item.remainingRisk}</p>}
-      {['scheduled', 'due'].includes(item.status) && <div className="mt-2 flex flex-wrap gap-2"><button disabled={busy} onClick={() => complete(item)} className="rounded border px-2 py-1 text-xs">Complete</button><button disabled={busy} onClick={() => change(item)} className="rounded border px-2 py-1 text-xs">Reschedule / assign</button><button disabled={busy} onClick={() => change(item, 'cancelled')} className="rounded border px-2 py-1 text-xs">Cancel</button><button disabled={busy} onClick={() => change(item, 'missed')} className="rounded border px-2 py-1 text-xs">Mark missed</button></div>}
+      {['scheduled', 'due'].includes(item.status) && <div className="mt-2 flex flex-wrap gap-2"><button disabled={busy} onClick={() => complete(item)} className="rounded border px-2 py-1 text-xs">Complete</button><button disabled={busy} onClick={() => change(item)} className="rounded border px-2 py-1 text-xs">Reschedule</button><button disabled={busy} onClick={() => change(item, 'cancelled')} className="rounded border px-2 py-1 text-xs">Cancel</button><button disabled={busy} onClick={() => change(item, 'missed')} className="rounded border px-2 py-1 text-xs">Mark missed</button></div>}
     </article>)}</div>
   </section>
 }

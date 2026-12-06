@@ -1,10 +1,5 @@
-const STATUS_LABELS = {
-  pending: 'Pending',
-  read: 'Read',
-  in_review: 'In Progress',
-  resolved: 'Resolved',
-  deleted: 'Deleted',
-}
+import { STAGE_LABELS, displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
+
 
 const escapeHtml = (value) => String(value ?? '')
   .replaceAll('&', '&amp;')
@@ -204,8 +199,7 @@ export function openPrintableReport(data, counselorName) {
           <div class="section-title">II. CASE WORKFLOW SUMMARY</div>
           <div class="info-grid">
             <div class="info-row"><div class="info-label">School Year:</div><div class="info-value">${escapedOrPlaceholder(concern.schoolYear?.label, 'Not assigned')}</div></div>
-            <div class="info-row"><div class="info-label">Current Status:</div><div class="info-value"><span class="badge">${escapeHtml(titleCase(concern.status))}</span></div></div>
-            <div class="info-row"><div class="info-label">Lifecycle Stage:</div><div class="info-value">${escapedOrPlaceholder(titleCase(concern.lifecycleStage), 'Not recorded')}</div></div>
+            <div class="info-row"><div class="info-label">Case Stage:</div><div class="info-value"><span class="badge">${escapeHtml(stageLabel(displayStage(concern)))}</span></div></div>
             <div class="info-row"><div class="info-label">Record State:</div><div class="info-value">${escapeHtml(titleCase(concern.recordState || 'active'))}</div></div>
             <div class="info-row"><div class="info-label">Severity:</div><div class="info-value">${escapedOrPlaceholder(titleCase(assessment?.severity), 'Not assessed')}</div></div>
             <div class="info-row"><div class="info-label">Confidentiality:</div><div class="info-value">${escapedOrPlaceholder(titleCase(assessment?.confidentialityLevel), 'Standard')}</div></div>
@@ -258,12 +252,11 @@ export function openPrintableReport(data, counselorName) {
         </div>
 
         <div class="section">
-          <div class="section-title">V. STATUS TIMELINE</div>
+          <div class="section-title">V. CASE HISTORY</div>
           ${statusHistory && statusHistory.length > 0
             ? statusHistory.map(h => `
                 <div class="timeline-item">
-                   <strong style="text-transform:capitalize">${escapeHtml(h.newStatus.replace('_', ' '))}</strong>
-                   ${h.oldStatus ? '<span style="color:#666"> (from ' + escapeHtml(h.oldStatus.replace('_', ' ')) + ')</span>' : ''}
+                   <strong>${escapeHtml(historyLabel(h.newStatus))}</strong>
                    <br>${formatDate(h.timestamp)} &mdash; by ${escapeHtml(h.changedBy || 'System')}
                 </div>
               `).join('')
@@ -400,10 +393,7 @@ export function openOverallReport(data) {
 
         <div class="stats">
           <div class="stat-box"><strong>Total Concerns</strong><div class="number">${data.summary.total}</div></div>
-          <div class="stat-box"><strong>Pending</strong><div class="number">${data.summary.byStatus.pending || 0}</div></div>
-          <div class="stat-box"><strong>Read</strong><div class="number">${data.summary.byStatus.read || 0}</div></div>
-          <div class="stat-box"><strong>In Progress</strong><div class="number">${data.summary.byStatus.in_review || 0}</div></div>
-          <div class="stat-box"><strong>Resolved</strong><div class="number">${data.summary.byStatus.resolved || 0}</div></div>
+          ${Object.entries(STAGE_LABELS).filter(([key]) => key !== 'archived' && data.summary.byStage?.[key]).map(([key, text]) => `<div class="stat-box"><strong>${escapeHtml(text)}</strong><div class="number">${data.summary.byStage[key]}</div></div>`).join('')}
         </div>
 
         <h2>Category Breakdown</h2>
@@ -416,7 +406,7 @@ export function openOverallReport(data) {
 
         <h2>All Concerns</h2>
         <table>
-          <tr><th>ID</th><th>Title</th><th>Reported By</th><th>Involved Students</th><th>Category</th><th>Status</th><th>Date</th></tr>
+          <tr><th>ID</th><th>Title</th><th>Reported By</th><th>Involved Students</th><th>Category</th><th>Stage</th><th>Date</th></tr>
           ${data.concerns.map(c => `
             <tr>
               <td>${c.id}</td>
@@ -424,7 +414,7 @@ export function openOverallReport(data) {
               <td>${escapeHtml(c.firstName)} ${escapeHtml(c.lastName)}</td>
               <td>${c.involvedStudents && c.involvedStudents.length > 0 ? c.involvedStudents.map(s => `${escapeHtml(s.firstName)} ${escapeHtml(s.lastName)}`).join(', ') : '-'}</td>
               <td>${escapeHtml(c.categoryLabel || c.category)}</td>
-              <td>${escapeHtml(c.status)}</td>
+              <td>${escapeHtml(stageLabel(displayStage(c, { includeArchive: true })))}</td>
               <td>${new Date(c.createdAt).toLocaleDateString()}</td>
             </tr>
           `).join('')}

@@ -62,6 +62,20 @@ describe("Sprint 10 release-readiness controls", () => {
         process.env.FEATURE_SPECIALIZED_WORKFLOW = "off";
         const disabled = await request.get("/api/governance/my-cases").set(auth(adviser));
         expect(disabled.status).toBe(503);
+        const staffList = await request.get("/api/governance/staff").set(auth(counselor));
+        expect(staffList.status).toBe(200);
+        expect(staffList.body).toMatchObject({ staff: [], specializedWorkflowEnabled: false });
+        const grant = await request.post(`/api/governance/cases/${concernId}/access`).set(auth(counselor)).send({
+            userId: adviser.user.id, reason: "Should be blocked while disabled.",
+        });
+        expect(grant.status).toBe(503);
+
+        // The counselor's own checklist and audit trail are not specialized
+        // features: closing a case depends on them, so they keep working.
+        const checkpoints = await request.get(`/api/governance/cases/${concernId}/procedures/anti_bullying/checkpoints`).set(auth(counselor));
+        expect(checkpoints.status).not.toBe(503);
+        const audit = await request.get(`/api/governance/cases/${concernId}/audit`).set(auth(counselor));
+        expect(audit.status).toBe(200);
         delete process.env.FEATURE_SPECIALIZED_WORKFLOW;
     });
 

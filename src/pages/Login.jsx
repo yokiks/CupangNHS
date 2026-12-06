@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import PageBackground from '../components/PageBackground';
+import UrgentHelpNotice from '../components/UrgentHelpNotice';
 import { Eye, EyeOff } from "lucide-react";
 
 const Login = () => {
@@ -13,7 +14,11 @@ const Login = () => {
   });
 
   const [error, setError] = useState('');
+  // True when the account exists but cannot sign in yet (pending, rejected, archived).
+  const [accountBlocked, setAccountBlocked] = useState(false);
   const [loading, setLoading] = useState(false);
+  const location = useLocation();
+  const justRegistered = Boolean(location.state?.registered);
   const [showPassword, setShowPassword] = useState(false);
 
   const { login } = useAuth();
@@ -30,6 +35,7 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setAccountBlocked(false);
     setLoading(true);
 
     if (!formData.identifier || !formData.password) {
@@ -47,6 +53,7 @@ const Login = () => {
       navigate('/dashboard');
     } else {
       setError(result.message || 'Login failed. Please check your credentials.');
+      setAccountBlocked(result.status === 403);
     }
 
     setLoading(false);
@@ -76,6 +83,10 @@ const Login = () => {
                 <p className="text-gray-600">Please login to access your account</p>
               </div>
 
+              {justRegistered && !error && (
+                <UrgentHelpNotice reason="Your registration was submitted. The Guidance Office will review your account before you can log in." />
+              )}
+
               {/* Error */}
               {error && (
                 <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-lg flex items-start space-x-3 animate-fade-in">
@@ -85,6 +96,8 @@ const Login = () => {
                   <p className="text-sm text-red-700 font-medium">{error}</p>
                 </div>
               )}
+
+              {accountBlocked && <UrgentHelpNotice />}
 
               {/* Login Form */}
               <form onSubmit={handleSubmit} className="space-y-5">

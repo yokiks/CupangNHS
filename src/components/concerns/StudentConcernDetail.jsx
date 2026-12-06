@@ -1,32 +1,12 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { downloadProtectedFile } from '../../utils/secureFiles'
+import MessageThread from './MessageThread'
+import { STAGE_ORDER, STAGE_LABELS, STAGE_COLORS, displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
+import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 
-const STATUS_LABELS = {
-  pending: 'Pending',
-  read: 'Read',
-  in_review: 'In Progress',
-  resolved: 'Resolved',
-  deleted: 'Archived record',
-}
-
-const STATUS_COLORS = {
-  pending: 'bg-gray-100 text-gray-800',
-  read: 'bg-blue-100 text-blue-800',
-  in_review: 'bg-yellow-100 text-yellow-800',
-  resolved: 'bg-green-100 text-green-800',
-}
-
-const LIFECYCLE_STAGES = [
-  ['submitted', 'Submitted'],
-  ['triage', 'Under review'],
-  ['assessed', 'Assessment completed'],
-  ['active_intervention', 'Support in progress'],
-  ['referred', 'Referral in progress'],
-  ['follow_up', 'Follow-up'],
-  ['closure_review', 'Closure review'],
-  ['closed', 'Resolved'],
-]
+const LIFECYCLE_STAGES = STAGE_ORDER.map(key => [key, STAGE_LABELS[key]])
 
 const NEXT_STEPS = {
   submitted: 'The Guidance Office will review your concern.',
@@ -47,6 +27,8 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   const [loading, setLoading] = useState(true)
   const [followUps, setFollowUps] = useState([])
   const [disposition, setDisposition] = useState(null)
+  const { showToast } = useToast()
+  const openDialog = useFormDialog()
 
   useEffect(() => {
     if (!concernId) return
@@ -78,19 +60,41 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   if (!data) return null
 
   const { concern, student, statusHistory, files } = data
-  const currentStage = disposition?.lifecycleStage || concern.lifecycleStage || (concern.status === 'resolved' ? 'closed' : concern.status === 'in_review' ? 'triage' : 'submitted')
+  const currentStage = displayStage({ ...concern, lifecycleStage: disposition?.lifecycleStage || concern.lifecycleStage })
   const currentStageIndex = LIFECYCLE_STAGES.findIndex(([key]) => key === currentStage)
 
   const requestWithdrawal = async () => {
-    const reason = window.prompt('Explain why you are requesting withdrawal. The school case record will be preserved for authorized review:')
-    if (!reason?.trim()) return
-    try {
-      await axios.post(`/api/concerns/${concernId}/withdrawal-request`, { reason })
-      const result = await axios.get(`/api/concerns/${concernId}/disposition`)
-      setDisposition(result.data)
-    } catch (error) {
-      window.alert(error.response?.data?.message || 'Unable to submit withdrawal request.')
+    const done = await openDialog({
+      title: 'Request withdrawal',
+      description: 'Tell the Guidance Office why you want to withdraw this concern. Your request will be reviewed, and the school record is kept.',
+      submitLabel: 'Submit request',
+      fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }],
+      onSubmit: values => axios.post(`/api/concerns/${concernId}/withdrawal-request`, values),
+    })
+    if (!done) return
+    const result = await axios.get(`/api/concerns/${concernId}/disposition`)
+    setDisposition(result.data)
+    showToast('Withdrawal request sent.', 'success')
+  }
+
+  const respondToFollowUp = async (item, response) => {
+    const send = async note => {
+      const result = await axios.post(`/api/concerns/${concernId}/follow-ups/${item.id}/response`, { response, note })
+      setFollowUps(current => current.map(entry => entry.id === item.id ? result.data.followUp : entry))
     }
+    if (response === 'confirmed') {
+      try { await send(''); showToast('Thank you. The Guidance Office will expect you.', 'success') }
+      catch (error) { showToast(error.response?.data?.message || 'Unable to send your response.', 'error') }
+      return
+    }
+    const done = await openDialog({
+      title: 'Request another schedule',
+      description: `Current schedule: ${item.dueAt ? new Date(item.dueAt).toLocaleString() : 'not set'}`,
+      submitLabel: 'Send request',
+      fields: [{ name: 'note', label: 'When are you available?', type: 'textarea', required: true, placeholder: 'Example: Tuesday or Wednesday afternoon, after 3:00 PM' }],
+      onSubmit: values => send(values.note),
+    })
+    if (done) showToast('Your request was sent to the Guidance Office.', 'success')
   }
 
   return (
@@ -110,15 +114,15 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
           {/* Title & Status */}
           <div className="flex justify-between items-start">
             <h3 className="text-2xl font-bold text-gray-800">{concern.title}</h3>
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ml-3 ${STATUS_COLORS[concern.status]}`}>
-              {STATUS_LABELS[concern.status]}
+            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ml-3 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
+              {stageLabel(currentStage)}
             </span>
           </div>
 
           <section className="rounded-xl border border-primary-100 bg-primary-50/50 p-4" aria-label="Concern progress">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div><h4 className="font-bold text-primary-900">Your concern progress</h4><p className="mt-1 text-sm text-gray-700">{NEXT_STEPS[currentStage] || 'The Guidance Office is reviewing your concern.'}</p></div>
-              <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-primary-800">{formatLabel(currentStage)}</span>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-primary-800">{stageLabel(currentStage)}</span>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {LIFECYCLE_STAGES.map(([key, label], index) => {
@@ -189,20 +193,32 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
           {/* Status Timeline */}
           {followUps.length > 0 && <section>
             <h4 className="text-sm font-bold text-white bg-cyan-700 px-3 py-2 mb-3">GUIDANCE FOLLOW-UP APPOINTMENTS</h4>
-            <div className="space-y-2">{followUps.map(item => <div key={item.id} className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm"><p className="font-bold">{item.contactType}</p><p>{item.studentNote}</p><p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {formatLabel(item.status)}</p></div>)}</div>
+            <div className="space-y-2">{followUps.map(item => {
+              const active = ['scheduled', 'due'].includes(item.status)
+              return <div key={item.id} className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm">
+                <p className="font-bold">{item.contactType}</p>
+                <p>{item.studentNote}</p>
+                <p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {formatLabel(item.status)}</p>
+                {item.studentResponse === 'confirmed' && <p className="mt-2 text-xs font-bold text-green-700">✓ You confirmed this appointment.</p>}
+                {item.studentResponse === 'reschedule_requested' && <p className="mt-2 text-xs font-bold text-amber-700">You asked for a new schedule: “{item.studentResponseNote}”. The Guidance Office will update the appointment.</p>}
+                {active && item.dueAt && <div className="mt-2 flex flex-wrap gap-2">
+                  {item.studentResponse !== 'confirmed' && <button type="button" onClick={() => respondToFollowUp(item, 'confirmed')} className="rounded bg-green-600 px-3 py-1 text-xs font-bold text-white">I will attend</button>}
+                  <button type="button" onClick={() => respondToFollowUp(item, 'reschedule_requested')} className="rounded border border-amber-500 bg-white px-3 py-1 text-xs font-bold text-amber-800">Request another schedule</button>
+                </div>}
+              </div>
+            })}</div>
           </section>}
+
+          <MessageThread concernId={concernId} />
 
           {/* Status Timeline */}
           <section>
-            <h4 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">STATUS TIMELINE</h4>
+            <h4 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">CASE HISTORY</h4>
             {statusHistory && statusHistory.length > 0 ? (
               <div className="space-y-2">
                 {statusHistory.map((h) => (
                   <div key={h.id} className="border-l-4 border-primary-500 pl-3 py-1 text-sm">
-                    <span className="font-semibold capitalize">{STATUS_LABELS[h.newStatus] || h.newStatus}</span>
-                    {h.oldStatus && (
-                      <span className="text-gray-500"> (from {STATUS_LABELS[h.oldStatus] || h.oldStatus})</span>
-                    )}
+                    <span className="font-semibold">{historyLabel(h.newStatus)}</span>
                     <br />
                     <span className="text-gray-500">
                       {new Date(h.timestamp).toLocaleString()} &mdash; by {h.changedBy}

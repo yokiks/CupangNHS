@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
+import { DialogProvider } from './components/FormDialog'
 import './index.css'
 
 // Keep the public shell small and load feature-heavy pages only when visited.
@@ -114,9 +115,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AuthProvider>
       <ToastProvider>
+        <DialogProvider>
         <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-semibold text-primary-700">Loading Cupang System…</div>}>
           <RouterProvider router={router} />
         </Suspense>
+        </DialogProvider>
       </ToastProvider>
     </AuthProvider>
   </React.StrictMode>,

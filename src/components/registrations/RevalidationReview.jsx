@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { downloadProtectedFile } from '../../utils/secureFiles'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
 
 const PAGE_SIZE = 6
@@ -23,6 +24,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   const [currentPage, setCurrentPage] = useState(1)
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
 
   const fetchRequests = async () => {
     setLoading(true)
@@ -76,19 +78,21 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
     }
   }
 
-  const handleApprove = (id) => {
-    if (!window.confirm('Approve this revalidation request?')) {
-      return
-    }
+  const handleApprove = async (id) => {
+    const confirmed = await openDialog({ title: 'Approve revalidation?', description: 'The student will be active for the current school year.', submitLabel: 'Approve' })
+    if (!confirmed) return
     executeAction(`/api/revalidation-requests/${id}/approve`, 'patch')
   }
 
-  const handleReject = (id) => {
-    const reason = window.prompt('Enter a reason for rejection (optional):')
-    if (reason === null) {
-      return
-    }
-    executeAction(`/api/revalidation-requests/${id}/reject`, 'patch', { reason })
+  const handleReject = async (id) => {
+    const values = await openDialog({
+      title: 'Reject revalidation',
+      submitLabel: 'Reject',
+      tone: 'danger',
+      fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', help: 'Shared with the student so they know what to resubmit.' }],
+    })
+    if (!values) return
+    executeAction(`/api/revalidation-requests/${id}/reject`, 'patch', { reason: values.reason })
   }
 
   const pagedRequests = useMemo(() => {

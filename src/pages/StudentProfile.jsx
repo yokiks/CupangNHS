@@ -4,6 +4,8 @@ import axios from 'axios'
 import StudentConcernDetail from '../components/concerns/StudentConcernDetail'
 import EnrollmentValidationHistory from '../components/registrations/EnrollmentValidationHistory'
 import { useToast } from '../context/ToastContext'
+import { useFormDialog } from '../components/FormDialog'
+import { STAGE_COLORS, STAGE_LABELS, displayStage, stageLabel } from '../utils/caseStages'
 
 const STATUS_COLORS = {
   pending: 'bg-gray-100 text-gray-800',
@@ -27,6 +29,7 @@ const StudentProfile = () => {
   const { id } = useParams()
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState(null)
@@ -53,9 +56,8 @@ const StudentProfile = () => {
   }, [id, navigate])
 
   const handleAllowRevalidationSubmission = async () => {
-    if (!window.confirm('Enable this student to proceed with enrollment revalidation submission?')) {
-      return
-    }
+    const confirmed = await openDialog({ title: 'Allow revalidation submission?', description: 'The student will be able to submit their enrollment revalidation.', submitLabel: 'Allow' })
+    if (!confirmed) return
 
     setActionLoading('allow-revalidation')
     try {
@@ -70,9 +72,8 @@ const StudentProfile = () => {
   }
 
   const handleMarkAsGraduated = async () => {
-    if (!window.confirm('Mark this Grade 10 student account as graduated?')) {
-      return
-    }
+    const confirmed = await openDialog({ title: 'Mark student as graduated?', description: 'Graduated accounts can no longer log in or submit new concerns. Records are preserved.', submitLabel: 'Mark graduated', tone: 'danger' })
+    if (!confirmed) return
 
     setActionLoading('mark-graduated')
     try {
@@ -105,7 +106,7 @@ const StudentProfile = () => {
 
   const activeConcerns = tab === 'reported' ? reportedConcerns : involvedConcerns
   const filtered = activeConcerns.filter(c => {
-    if (statusFilter !== 'all' && c.status !== statusFilter) return false
+    if (statusFilter !== 'all' && displayStage(c, { includeArchive: true }) !== statusFilter) return false
     if (categoryFilter !== 'all' && c.category !== categoryFilter) return false
     return true
   })
@@ -264,11 +265,8 @@ const StudentProfile = () => {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="read">Read</option>
-              <option value="in_review">In Progress</option>
-              <option value="resolved">Resolved</option>
+              <option value="all">All stages</option>
+              {Object.entries(STAGE_LABELS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
             <select
               value={categoryFilter}
@@ -301,8 +299,8 @@ const StudentProfile = () => {
                     >
                       <div className="flex justify-between items-start mb-1">
                         <h4 className="font-semibold text-gray-800">{c.title}</h4>
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${STATUS_COLORS[c.status]}`}>
-                          {STATUS_LABELS[c.status]}
+                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${STAGE_COLORS[displayStage(c, { includeArchive: true })]}`}>
+                          {stageLabel(displayStage(c, { includeArchive: true }))}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-1">

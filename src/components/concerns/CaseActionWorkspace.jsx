@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 
 const title = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase())
 const Field = props => <input {...props} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
@@ -11,6 +12,7 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
   const [assignees, setAssignees] = useState([])
   const [records, setRecords] = useState({ interventions: [], referrals: [], coordination: [] })
   const [busy, setBusy] = useState(false)
+  const openDialog = useFormDialog()
   const [intervention, setIntervention] = useState({ interventionType: '', responsibleUserId: '', plan: '', targetOutcome: '', safeguards: '', status: 'planned' })
   const [referral, setReferral] = useState({ destinationType: 'internal', destinationName: '', urgency: 'routine', reason: '', informationDisclosed: '', authorityOrConsentNote: '', nextAction: '' })
   const [coordination, setCoordination] = useState({ coordinationType: 'parent', personContacted: '', contactMethod: 'meeting', reason: '', informationDisclosed: '', authorityOrConsentNote: '', deliveryStatus: 'pending', outcome: '', agreedAction: '' })
@@ -41,26 +43,40 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
     finally { setBusy(false) }
   }
   const updateIntervention = async (item, status) => {
-    const outcome = window.prompt(status === 'completed' ? 'Required outcome:' : 'Progress/outcome note:', item.outcome || '')
-    if (status === 'completed' && !outcome?.trim()) return
-    setBusy(true)
-    try { await axios.patch(`/api/concerns/${concernId}/interventions/${item.id}`, { status, outcome }); await load(); onChanged?.() }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to update intervention.', 'error') }
-    finally { setBusy(false) }
+    const done = await openDialog({
+      title: `Mark intervention ${title(status).toLowerCase()}`,
+      description: item.interventionType,
+      submitLabel: 'Save',
+      fields: [{ name: 'outcome', label: status === 'completed' ? 'Outcome' : 'Progress or outcome note', type: 'textarea', required: status === 'completed', defaultValue: item.outcome || '' }],
+      onSubmit: values => axios.patch(`/api/concerns/${concernId}/interventions/${item.id}`, { status, outcome: values.outcome }),
+    })
+    if (!done) return
+    await load(); onChanged?.(); showToast('Intervention updated.', 'success')
   }
   const updateReferral = async (item, status) => {
-    const changeReason = window.prompt(`Reason for ${title(status)}:`)
-    if (!changeReason?.trim()) return
-    const outcome = status === 'completed' ? window.prompt('Required referral outcome:') : item.outcome
-    if (status === 'completed' && !outcome?.trim()) return
-    const nextAction = window.prompt('Next action, if any:', item.nextAction || '')
-    setBusy(true)
-    try { await axios.patch(`/api/concerns/${concernId}/referrals/${item.id}`, { status, changeReason, outcome, nextAction }); await load(); onChanged?.() }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to update referral.', 'error') }
-    finally { setBusy(false) }
+    const done = await openDialog({
+      title: `Mark referral ${title(status).toLowerCase()}`,
+      description: item.destinationName,
+      submitLabel: 'Save',
+      fields: [
+        { name: 'changeReason', label: 'Reason for this change', type: 'textarea', required: true },
+        ...(status === 'completed' ? [{ name: 'outcome', label: 'Referral outcome', type: 'textarea', required: true, defaultValue: item.outcome || '' }] : []),
+        { name: 'nextAction', label: 'Next action', type: 'textarea', defaultValue: item.nextAction || '' },
+      ],
+      onSubmit: values => axios.patch(`/api/concerns/${concernId}/referrals/${item.id}`, {
+        status, changeReason: values.changeReason, outcome: status === 'completed' ? values.outcome : item.outcome, nextAction: values.nextAction,
+      }),
+    })
+    if (!done) return
+    await load(); onChanged?.(); showToast('Referral updated.', 'success')
   }
   const sendEmail = async () => {
-    if (!window.confirm('Send the documented minimum information to parent/guardian email addresses on file?')) return
+    const confirmed = await openDialog({
+      title: 'Email parent/guardian?',
+      description: 'The documented minimum information will be sent to the parent/guardian email addresses on file. Every delivery attempt is recorded.',
+      submitLabel: 'Send email',
+    })
+    if (!confirmed) return
     setBusy(true)
     try {
       const result = await axios.post(`/api/concerns/${concernId}/notify-parent`, email)

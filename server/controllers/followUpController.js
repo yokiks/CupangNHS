@@ -19,6 +19,8 @@ const map = (row, studentSafe = false) => {
         id: row.id, concernId: row.concern_id, dueAt: row.due_at, completedAt: row.completed_at,
         contactType: row.contact_type, status: row.status, dueState: calculateDueState(row),
         studentVisible: Boolean(row.student_visible), studentNote: row.student_note,
+        studentResponse: row.student_response || null, studentResponseNote: row.student_response_note || null,
+        studentRespondedAt: row.student_responded_at || null,
     };
     if (studentSafe) return common;
     return {
@@ -141,11 +143,16 @@ export const updateFollowUp = async (req, res) => {
         const studentVisible = Boolean(req.body.studentVisible);
         const studentNote = clean(req.body.studentNote) || null;
         if (studentVisible && !studentNote) return res.status(400).json({ message: "Add a student-safe appointment note when sharing the follow-up." });
+        // A new appointment time needs a fresh confirmation from the student.
+        const previousDueAt = currentRows[0].due_at ? new Date(currentRows[0].due_at).getTime() : null;
+        const timeChanged = previousDueAt === null || Math.abs(previousDueAt - dueAt.getTime()) >= 1000;
         await conn.query(
             `UPDATE concern_follow_ups SET assigned_owner_id = ?, due_at = ?, contact_type = ?, next_action = ?, status = ?,
-             legacy_requirement = 0, student_visible = ?, student_note = ?, updated_at = NOW() WHERE id = ?`,
+             legacy_requirement = 0, student_visible = ?, student_note = ?,
+             student_response = IF(?, NULL, student_response), student_response_note = IF(?, NULL, student_response_note),
+             student_responded_at = IF(?, NULL, student_responded_at), updated_at = NOW() WHERE id = ?`,
             [assignedOwnerId, dueAt, clean(req.body.contactType) || currentRows[0].contact_type, clean(req.body.nextAction) || currentRows[0].next_action,
-             status, studentVisible, studentNote, req.params.followUpId]
+             status, studentVisible, studentNote, timeChanged, timeChanged, timeChanged, req.params.followUpId]
         );
         const eventType = status === "scheduled" ? "rescheduled" : status;
         const updateEventKey = `followup:${req.params.followUpId}:${eventType}:${Date.now()}`;
@@ -217,5 +224,54 @@ export const completeFollowUp = async (req, res) => {
         if (transactionStarted) await conn.rollback();
         console.error("completeFollowUp error:", error);
         return res.status(500).json({ message: "Unable to complete follow-up." });
+    } finally { conn.release(); }
+};
+
+const STUDENT_RESPONSES = new Set(["confirmed", "reschedule_requested"]);
+
+export const respondToFollowUp = async (req, res) => {
+    const response = clean(req.body.response);
+    const note = clean(req.body.note);
+    if (!STUDENT_RESPONSES.has(response)) {
+        return res.status(400).json({ message: "Choose to confirm the appointment or request a new schedule." });
+    }
+    if (response === "reschedule_requested" && !note) {
+        return res.status(400).json({ message: "Tell the Guidance Office when you are available." });
+    }
+    if (note.length > 1000) return res.status(400).json({ message: "The note must not exceed 1000 characters." });
+    const conn = await pool.getConnection();
+    try {
+        const access = await getConcernAccess(conn, req.params.id, req.user);
+        if (!access.exists) return res.status(404).json({ message: "Concern not found." });
+        if (!access.authorized) return res.status(403).json({ message: "You are not allowed to access this concern." });
+        const [rows] = await conn.query(
+            "SELECT * FROM concern_follow_ups WHERE id = ? AND concern_id = ? AND student_visible = 1",
+            [req.params.followUpId, req.params.id]
+        );
+        if (!rows.length) return res.status(404).json({ message: "Appointment not found." });
+        const current = rows[0];
+        if (!ACTIVE.has(current.status)) return res.status(409).json({ message: "This appointment is no longer active." });
+        await conn.query(
+            `UPDATE concern_follow_ups SET student_response = ?, student_response_note = ?, student_responded_at = NOW(), updated_at = NOW()
+             WHERE id = ?`,
+            [response, note || null, current.id]
+        );
+        const eventKey = `followup:${current.id}:student_${response}:${Date.now()}`;
+        await recordFollowUpEvent(conn, {
+            followUpId: current.id, eventType: `student_${response}`, eventKey,
+            details: note || "Student confirmed the appointment.", actorId: req.user.id,
+            notificationUserId: current.assigned_owner_id,
+        });
+        if (current.assigned_owner_id) {
+            await createNotification(conn, current.assigned_owner_id, req.params.id, response === "confirmed"
+                ? "A student confirmed a follow-up appointment."
+                : "A student requested a new schedule for a follow-up appointment.");
+            await markFollowUpNotificationSent(conn, eventKey);
+        }
+        const [updated] = await conn.query(`${baseQuery} WHERE fu.id = ?`, [current.id]);
+        return res.json({ followUp: map(updated[0], true) });
+    } catch (error) {
+        console.error("respondToFollowUp error:", error);
+        return res.status(500).json({ message: "Unable to send your response." });
     } finally { conn.release(); }
 };

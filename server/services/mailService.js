@@ -272,3 +272,69 @@ export async function sendParentConcernNotificationEmail({
     console.log("Parent notification email sent");
     return { sent: true };
 }
+
+/**
+ * Alert the Guidance Office by email when a concern arrives, so an urgent case
+ * is seen even when nobody is logged in. The email deliberately carries no
+ * student name, title, category, or description: those stay inside the system,
+ * behind login. It only says that a case is waiting and how urgent it is.
+ */
+export async function sendCounselorConcernAlertEmail({ to, urgent, concernId, submittedAt, reviewUrl }) {
+    if (!isMailConfigured()) {
+        console.warn("Counselor alert email skipped: Gmail OAuth not configured.");
+        return { sent: false, reason: "not_configured" };
+    }
+
+    const oauthUser = readEnv("GMAIL_USER") || readEnv("GMAIL_FROM");
+    const clientId = readEnv("GMAIL_CLIENT_ID");
+    const clientSecret = readEnv("GMAIL_CLIENT_SECRET");
+    const refreshToken = readEnv("GMAIL_REFRESH_TOKEN");
+    const redirectUri = readEnv("GMAIL_OAUTH_REDIRECT_URI") || DEFAULT_PLAYGROUND_REDIRECT;
+    const accessToken = await fetchAccessToken(clientId, clientSecret, refreshToken, redirectUri);
+
+    const fromName = readEnv("GMAIL_FROM_NAME") || "Cupang National High School";
+    const fromAddress = readEnv("GMAIL_FROM") || oauthUser;
+    const transporter = nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { type: "OAuth2", user: oauthUser, clientId, clientSecret, refreshToken, accessToken },
+    });
+
+    const reference = `#${Number(concernId)}`;
+    const when = new Date(submittedAt || Date.now()).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
+    const safeUrl = escapeHtml(reviewUrl);
+    const subject = urgent
+        ? `URGENT: Concern ${reference} needs immediate review`
+        : `New student concern ${reference} submitted`;
+    const lead = urgent
+        ? "A student's answers to the safety questions flagged this concern for IMMEDIATE review."
+        : "A new student concern was submitted and is waiting for review.";
+
+    await transporter.sendMail({
+        from: `"${fromName}" <${fromAddress}>`,
+        to,
+        subject,
+        priority: urgent ? "high" : "normal",
+        text:
+            `${lead}\n\nReference: ${reference}\nSubmitted: ${when}\n\n` +
+            `Log in to review it:\n${reviewUrl}\n\n` +
+            "For privacy, concern details are only shown inside the system.",
+        html: `
+            <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
+                <div style="background:${urgent ? "#dc2626" : "#16a34a"};padding:20px;text-align:center">
+                    <h1 style="color:#fff;margin:0;font-size:20px">${urgent ? "Urgent safety alert" : "New student concern"}</h1>
+                    <p style="color:#fff;margin:4px 0 0;font-size:13px">Cupang National High School Guidance Office</p>
+                </div>
+                <div style="padding:24px">
+                    <p>${escapeHtml(lead)}</p>
+                    <p><strong>Reference:</strong> ${escapeHtml(reference)}<br><strong>Submitted:</strong> ${escapeHtml(when)}</p>
+                    <p><a href="${safeUrl}" style="display:inline-block;padding:12px 24px;background:${urgent ? "#dc2626" : "#2563eb"};color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">Open the dashboard</a></p>
+                    <p style="color:#6b7280;font-size:13px">For privacy, concern details are only shown inside the system after you log in.</p>
+                </div>
+            </div>
+        `,
+    });
+
+    return { sent: true };
+}

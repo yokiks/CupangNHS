@@ -23,7 +23,8 @@ import { getProcedures, saveProcedureDecision } from "../controllers/procedureCo
 import { getInterventions, createIntervention, updateIntervention } from "../controllers/interventionController.js";
 import { getReferrals, createReferral, updateReferral } from "../controllers/referralController.js";
 import { getCoordination, createCoordination, updateCoordination, notifyParentWithCoordination } from "../controllers/coordinationController.js";
-import { getConcernFollowUps, createFollowUp, updateFollowUp, completeFollowUp } from "../controllers/followUpController.js";
+import { getConcernFollowUps, createFollowUp, updateFollowUp, completeFollowUp, respondToFollowUp } from "../controllers/followUpController.js";
+import { getConcernMessages, postConcernMessage } from "../controllers/messageController.js";
 import { requireMutableConcern } from "../middleware/caseLifecycleMiddleware.js";
 import { auditJson } from "../services/auditService.js";
 import {
@@ -144,6 +145,11 @@ router
     .post(authorize(["guidance_counselor"]), requireMutableConcern, auditJson("follow_up_created", "follow_up"), createFollowUp);
 router.patch("/:id/follow-ups/:followUpId", authorize(["guidance_counselor"]), requireMutableConcern, auditJson("follow_up_changed", "follow_up"), updateFollowUp);
 router.post("/:id/follow-ups/:followUpId/complete", authorize(["guidance_counselor"]), requireMutableConcern, auditJson("follow_up_completed", "follow_up"), completeFollowUp);
+router.post("/:id/follow-ups/:followUpId/response", authorize(["student"]), auditJson("follow_up_student_response", "follow_up"), respondToFollowUp);
+router
+    .route("/:id/messages")
+    .get(authorize(["student", "guidance_counselor"]), getConcernMessages)
+    .post(authorize(["student", "guidance_counselor"]), uploadConcernFiles, auditJson("message_posted", "message"), postConcernMessage);
 router.get("/:id/disposition", getCaseDisposition);
 router.post("/:id/closure-review", authorize(["guidance_counselor"]), auditJson("closure_reviewed", "closure_review"), reviewClosure);
 router.post("/:id/close", authorize(["guidance_counselor"]), auditJson("case_closed", "closure"), closeConcern);

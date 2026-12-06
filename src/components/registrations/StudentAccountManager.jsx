@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
 
 const STATUS_LABELS = {
@@ -31,6 +32,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   const [selectedPhotoAccount, setSelectedPhotoAccount] = useState(null)
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
 
   const fetchAccounts = async (filterStatus = statusFilter) => {
     setLoading(true)
@@ -84,22 +86,15 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   }
 
   const handleArchiveAccount = async (account) => {
-    const reason = window.prompt(
-      `Enter the reason for archiving ${account.firstName} ${account.lastName}'s account:`
-    )
-    if (reason === null) {
-      return
-    }
-
-    const trimmedReason = reason.trim()
-    if (!trimmedReason) {
-      showToast('Archive reason is required.', 'error')
-      return
-    }
-
-    if (!window.confirm('Archive this student account? The account will no longer be able to log in, but records will be preserved.')) {
-      return
-    }
+    const values = await openDialog({
+      title: `Archive ${account.firstName} ${account.lastName}'s account?`,
+      description: 'The account will no longer be able to log in, but all records are preserved.',
+      submitLabel: 'Archive account',
+      tone: 'danger',
+      fields: [{ name: 'reason', label: 'Reason for archiving', type: 'textarea', required: true }],
+    })
+    if (!values) return
+    const trimmedReason = values.reason
 
     setActionLoadingId(account.id)
     try {
@@ -118,9 +113,8 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   }
 
   const handleRestoreAccount = async (account) => {
-    if (!window.confirm(`Restore ${account.firstName} ${account.lastName}'s archived account to Inactive?`)) {
-      return
-    }
+    const confirmed = await openDialog({ title: `Restore ${account.firstName} ${account.lastName}'s account?`, description: 'The archived account will be restored as Inactive.', submitLabel: 'Restore' })
+    if (!confirmed) return
 
     setActionLoadingId(account.id)
     try {

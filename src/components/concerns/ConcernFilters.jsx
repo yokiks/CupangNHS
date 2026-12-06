@@ -1,6 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 
+import { STAGE_LABELS } from '../../utils/caseStages'
+
+const STATUS_FILTER_LABELS = {
+  pending: 'New (not yet opened)',
+  in_progress: 'All open cases',
+  triage: STAGE_LABELS.triage,
+  assessed: STAGE_LABELS.assessed,
+  active_intervention: STAGE_LABELS.active_intervention,
+  referred: STAGE_LABELS.referred,
+  follow_up: STAGE_LABELS.follow_up,
+  closure_review: STAGE_LABELS.closure_review,
+  closed: STAGE_LABELS.closed,
+  withdrawn: STAGE_LABELS.withdrawn,
+  resolved: 'Resolved or withdrawn',
+  archived: 'Records archive',
+}
+
 const ConcernFilters = ({
   searchQuery, onSearchChange,
   statusFilter, onStatusChange,
@@ -79,7 +96,7 @@ const ConcernFilters = ({
 
   const filterChips = [
     searchQuery.trim() && ['Search', searchQuery, () => onSearchChange('')],
-    statusFilter !== 'all' && ['Status', statusFilter === 'in_review' || statusFilter === 'in_progress' ? 'In progress' : statusFilter, () => onStatusChange('all')],
+    statusFilter !== 'all' && ['Stage', STATUS_FILTER_LABELS[statusFilter] || statusFilter, () => onStatusChange('all')],
     categoryFilter !== 'all' && ['Category', categories.find(item => item.key === categoryFilter)?.label || categoryFilter, () => onCategoryChange('all')],
     isCounselor && severityFilter !== 'all' && ['Severity', severityFilter === 'high_risk' ? 'High-risk' : severityFilter, () => onSeverityChange('all')],
     isCounselor && classificationFilter !== 'all' && ['Classification', classifications.find(item => item.key === classificationFilter)?.label || classificationFilter, () => onClassificationChange('all')],
@@ -111,7 +128,7 @@ const ConcernFilters = ({
           <span className="mr-1 text-xs font-bold uppercase tracking-wide text-primary-800">Quick views</span>
           {[
             ['all', 'All active cases', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onDueStatusChange('all'); onSeverityChange('all'); onClassificationChange('all'); onAssigneeChange('all') }],
-            ['triage', 'Needs triage', () => { onSearchChange(''); onStatusChange('pending'); onCategoryChange('all'); onDueStatusChange('all'); onSeverityChange('all') }],
+            ['triage', 'New (not opened)', () => { onSearchChange(''); onStatusChange('pending'); onCategoryChange('all'); onDueStatusChange('all'); onSeverityChange('all') }],
             ['high', 'High-risk', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onSeverityChange('high_risk'); onDueStatusChange('all') }],
             ['unassessed', 'Unassessed', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onSeverityChange('unassessed'); onDueStatusChange('all') }],
             ['overdue', 'Overdue follow-ups', () => { onSearchChange(''); onStatusChange('all'); onCategoryChange('all'); onDueStatusChange('overdue') }],
@@ -133,20 +150,14 @@ const ConcernFilters = ({
       <div className={`grid grid-cols-1 ${hideStatusAndSort ? 'md:grid-cols-1' : 'md:grid-cols-4'} gap-4`}>
         {!hideStatusAndSort && (
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Filter by Status</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Filter by Stage</label>
             <select
               value={statusFilter}
               onChange={(e) => onStatusChange(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="read">Read</option>
-              <option value="in_progress">In progress (Read + In progress)</option>
-              <option value="in_review">In Progress</option>
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
-              <option value="withdrawn">Withdrawn</option>
+              <option value="all">All stages</option>
+              {Object.entries(STATUS_FILTER_LABELS).filter(([value]) => value !== 'archived').map(([value, text]) => <option key={value} value={value}>{text}</option>)}
               {includeArchived && <option value="archived">Records Archive</option>}
             </select>
           </div>
@@ -205,13 +216,13 @@ const ConcernFilters = ({
               {classifications.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
             </select>
           </div>
-          <div>
+          {assignees.length > 1 && <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Assignee</label>
             <select value={assigneeFilter} onChange={e => onAssigneeChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
               <option value="all">All assignees</option>
               {assignees.map(item => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}
             </select>
-          </div>
+          </div>}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Deadline</label>
             <select value={dueStatusFilter} onChange={e => onDueStatusChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">

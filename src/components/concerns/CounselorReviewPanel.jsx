@@ -10,16 +10,11 @@ import SpecialClassificationSection from './SpecialClassificationSection'
 import ApplicableProceduresSection from './ApplicableProceduresSection'
 import CaseActionWorkspace from './CaseActionWorkspace'
 import FollowUpSection from './FollowUpSection'
+import MessageThread from './MessageThread'
+import { displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
 import CaseDispositionSection from './CaseDispositionSection'
 import CaseGovernanceSection from './CaseGovernanceSection'
 
-const STATUS_LABELS = {
-  pending: 'Pending',
-  read: 'Read',
-  in_review: 'In Progress',
-  resolved: 'Resolved',
-  deleted: 'Deleted',
-}
 
 const SAFETY_RESPONSE_LABELS = {
   yes: 'Yes',
@@ -37,7 +32,7 @@ const SAFETY_QUESTION_LABELS = {
   otherUrgentSafety: 'Other urgent safety issue',
 }
 
-const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
+const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMessages = 0 }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [data, setData] = useState(null)
@@ -47,6 +42,9 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
   const [initialAction, setInitialAction] = useState('')
   const [workflowRefreshKey, setWorkflowRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
+  const [messagesSeen, setMessagesSeen] = useState(false)
+  useEffect(() => { if (activeTab === 'messages') setMessagesSeen(true) }, [activeTab])
+  const unreadBadge = !messagesSeen && unreadMessages > 0 ? unreadMessages : 0
   const dialogRef = useRef(null)
   const closeButtonRef = useRef(null)
 
@@ -208,6 +206,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
     ['actions', '3', 'Plan response'],
     ['followup', '4', 'Follow up'],
     ['closure', '5', 'Close or reopen'],
+    ['messages', '✉', 'Messages'],
   ]
 
   return (
@@ -291,7 +290,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
             <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-6">
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Student</span><span className="font-bold text-primary-900">{student.firstName} {student.lastName}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Category</span><span className="font-semibold text-gray-800">{concern.categoryLabel || concern.category}</span></div>
-              <div><span className="block text-xs font-semibold uppercase text-gray-500">Status</span><span className="font-semibold text-gray-800">{STATUS_LABELS[concern.status] || concern.status}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Stage</span><span className="font-semibold text-gray-800">{stageLabel(displayStage(concern, { includeArchive: true }))}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Severity</span><span className="font-semibold text-gray-800">{data.assessment?.severity ? data.assessment.severity.replaceAll('_', ' ') : 'Not assessed'}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Submitted</span><span className="font-semibold text-gray-800">{new Date(concern.createdAt).toLocaleDateString()}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Case ID</span><span className="font-semibold text-gray-800">#{concern.id}</span></div>
@@ -325,6 +324,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
               <button key={key} type="button" onClick={() => setActiveTab(key)} className={`flex min-w-max items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${activeTab === key ? 'bg-white/20' : 'bg-gray-100'}`}>{number}</span>
                 {label}
+                {key === 'messages' && unreadBadge > 0 && <span className="rounded-full bg-blue-600 px-1.5 text-xs text-white" aria-label={`${unreadBadge} new`}>{unreadBadge}</span>}
               </button>
             ))}
           </nav>
@@ -482,6 +482,8 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
           />
           </>}
 
+          {activeTab === 'messages' && <MessageThread concernId={concernId} isCounselor />}
+
           {activeTab === 'followup' && <>
           <FollowUpSection
             concernId={concernId}
@@ -500,15 +502,12 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged }) => {
 
           {/* Section III: Status Timeline */}
           <section>
-            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Status timeline</h3>
+            <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Case history</h3>
             {statusHistory.length > 0 ? (
               <div className="space-y-2">
                 {statusHistory.map((h) => (
                   <div key={h.id} className="border-l-4 border-primary-500 pl-3 py-1 text-sm">
-                    <span className="font-semibold capitalize">{STATUS_LABELS[h.newStatus] || h.newStatus}</span>
-                    {h.oldStatus && (
-                      <span className="text-gray-500"> (from {STATUS_LABELS[h.oldStatus] || h.oldStatus})</span>
-                    )}
+                    <span className="font-semibold">{historyLabel(h.newStatus)}</span>
                     <br />
                     <span className="text-gray-500">
                       {new Date(h.timestamp).toLocaleString()} &mdash; by {h.changedBy}

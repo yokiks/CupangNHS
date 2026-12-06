@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 
 const PROCEDURES = [
   ['anti_bullying', 'Anti-Bullying'],
@@ -13,6 +14,7 @@ const PROCEDURES = [
 
 const CaseGovernanceSection = ({ concernId, onChanged }) => {
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
   const [staff, setStaff] = useState([])
   const [grants, setGrants] = useState([])
   const [events, setEvents] = useState([])
@@ -23,19 +25,24 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
   const [reason, setReason] = useState('')
 
   const selectedStaff = staff.find(item => String(item.id) === String(selectedUserId))
+  const specializedStaffAvailable = staff.length > 0 || grants.some(item => !item.revokedAt)
 
   const loadGovernance = useCallback(async () => {
     try {
-      const [staffRes, accessRes, auditRes, proceduresRes] = await Promise.all([
-        axios.get('/api/governance/staff'),
-        axios.get(`/api/governance/cases/${concernId}/access`),
+      const [auditRes, proceduresRes] = await Promise.all([
         axios.get(`/api/governance/cases/${concernId}/audit`),
         axios.get(`/api/concerns/${concernId}/procedures`),
       ])
+      // Specialized-staff access is optional: it is switched off for a
+      // single-counselor school, so a refusal here simply hides those controls.
+      const [staffRes, accessRes] = await Promise.all([
+        axios.get('/api/governance/staff').catch(() => null),
+        axios.get(`/api/governance/cases/${concernId}/access`).catch(() => null),
+      ])
       // The guidance counselor is already the automatic case owner. This
       // list is only for granting access to additional specialized staff.
-      setStaff((staffRes.data.staff || []).filter(item => item.role !== 'guidance_counselor'))
-      setGrants(accessRes.data.grants || [])
+      setStaff((staffRes?.data.staff || []).filter(item => item.role !== 'guidance_counselor'))
+      setGrants(accessRes?.data.grants || [])
       setEvents(auditRes.data.events || [])
       const suggested = (proceduresRes.data.procedures || []).find(item => ['confirmed', 'suggested'].includes(item.decision) && PROCEDURES.some(([key]) => key === item.key))
       if (suggested) {
@@ -79,8 +86,9 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
   }
 
   const revokeAccess = async grantId => {
-    const revocationReason = window.prompt('Reason for revoking this access grant:')?.trim()
-    if (!revocationReason) return
+    const values = await openDialog({ title: 'Revoke case access', submitLabel: 'Revoke', tone: 'danger', fields: [{ name: 'reason', label: 'Reason for revoking', type: 'textarea', required: true }] })
+    if (!values) return
+    const revocationReason = values.reason
     try {
       await axios.patch(`/api/governance/cases/${concernId}/access/${grantId}/revoke`, { reason: revocationReason })
       await loadGovernance()
@@ -92,8 +100,12 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
 
   const toggleCheckpoint = async checkpoint => {
     const completed = !checkpoint.completed
-    const note = completed ? window.prompt('Completion note for this checkpoint:')?.trim() : 'Checkpoint reopened for further action.'
-    if (completed && !note) return
+    let note = 'Checkpoint reopened for further action.'
+    if (completed) {
+      const values = await openDialog({ title: 'Complete checkpoint', submitLabel: 'Mark complete', fields: [{ name: 'note', label: 'Completion note', type: 'textarea', required: true }] })
+      if (!values) return
+      note = values.note
+    }
     try {
       await axios.patch(`/api/governance/cases/${concernId}/procedures/${procedureKey}/checkpoints/${checkpoint.template_id}`, { completed, note })
       await Promise.all([loadCheckpoints(), loadGovernance()])
@@ -106,9 +118,9 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
 
   return (
     <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
-      <h3 className="text-sm font-bold uppercase tracking-wide text-indigo-900">Special access and procedure checkpoints</h3>
-      <p className="mt-1 text-xs text-indigo-800">Use this section only when a case needs a specialized staff member or a procedure checklist.</p>
-      {routingSuggestion && <div className="mt-3 rounded-lg border border-indigo-200 bg-white p-3 text-sm"><p className="font-semibold text-indigo-900">Automatic routing suggestion</p><p className="mt-1 text-xs text-gray-700">The system selected <b>{routingSuggestion.name}</b> from the case category/classification. Review the suggested reference and confirm the procedure in the Assessment tab before completing checkpoints.</p>{routingSuggestion.referenceCode && <p className="mt-1 text-xs text-gray-600">Reference: {routingSuggestion.referenceCode}</p>}<p className="mt-1 text-xs font-semibold text-amber-700">Specialized access is never granted automatically; approve only the minimum necessary staff access.</p></div>}
+      <h3 className="text-sm font-bold uppercase tracking-wide text-indigo-900">{specializedStaffAvailable ? 'Special access and procedure checkpoints' : 'Procedure checklist and audit trail'}</h3>
+      <p className="mt-1 text-xs text-indigo-800">{specializedStaffAvailable ? 'Use this section only when a case needs a specialized staff member or a procedure checklist.' : 'Complete the required checklist items for confirmed procedures before closing the case.'}</p>
+      {routingSuggestion && <div className="mt-3 rounded-lg border border-indigo-200 bg-white p-3 text-sm"><p className="font-semibold text-indigo-900">Automatic routing suggestion</p><p className="mt-1 text-xs text-gray-700">The system selected <b>{routingSuggestion.name}</b> from the case category/classification. Review the suggested reference and confirm the procedure in the Assessment tab before completing checkpoints.</p>{routingSuggestion.referenceCode && <p className="mt-1 text-xs text-gray-600">Reference: {routingSuggestion.referenceCode}</p>}{specializedStaffAvailable && <p className="mt-1 text-xs font-semibold text-amber-700">Specialized access is never granted automatically; approve only the minimum necessary staff access.</p>}</div>}
 
       {staff.length > 0 && <div className="mt-4 grid gap-3 md:grid-cols-3">
         <select disabled={!staff.length} value={selectedUserId} onChange={event => setSelectedUserId(event.target.value)} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm disabled:bg-gray-100">

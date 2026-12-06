@@ -25,6 +25,15 @@ export default defineConfig({
                 DB_NAME: "cupangnhs_test",
                 JWT_SECRET: "test-secret",
                 JWT_EXPIRES_IN: "2h",
+                // Same as the recommended single-counselor production setup.
+                FEATURE_SPECIALIZED_WORKFLOW: "false",
+                // Never send real email from end-to-end tests. Empty values win
+                // over server/.env, and the mail service treats them as unset.
+                GMAIL_USER: "",
+                GMAIL_FROM: "",
+                GMAIL_CLIENT_ID: "",
+                GMAIL_CLIENT_SECRET: "",
+                GMAIL_REFRESH_TOKEN: "",
             },
         },
         {

@@ -308,7 +308,7 @@ const Register = () => {
 
     if (result.success) {
       showToast(result.message || 'Registration submitted and pending approval.', 'success');
-      navigate('/login');
+      navigate('/login', { state: { registered: true } });
     } else {
       setError(result.message || 'Registration failed');
     }

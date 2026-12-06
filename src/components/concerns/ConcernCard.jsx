@@ -1,26 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import Spinner from '../Spinner'
 
-const STATUS_COLORS = {
-  pending: 'bg-gray-100 text-gray-800',
-  read: 'bg-blue-100 text-blue-800',
-  in_review: 'bg-yellow-100 text-yellow-800',
-  resolved: 'bg-green-100 text-green-800',
-  deleted: 'bg-red-100 text-red-800',
-}
-
-const STATUS_LABELS = {
-  pending: 'Pending',
-  read: 'Read',
-  in_review: 'In Progress',
-  resolved: 'Resolved',
-  deleted: 'Archived',
-}
-
-const NEXT_STATUS = {
-  pending: 'read',
-  read: 'in_review',
-}
+import { STAGE_COLORS, displayStage, stageLabel } from '../../utils/caseStages'
 
 const SEVERITY_STYLES = {
   general: 'bg-green-100 text-green-800',
@@ -31,7 +12,7 @@ const SEVERITY_STYLES = {
 const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore, onViewReport, isUpdating, isDeleting, isRestoring }) => {
   const isDeleted = concern.recordState === 'archived' || concern.status === 'deleted'
   const canArchive = ['closed', 'withdrawn'].includes(concern.lifecycleStage) && !isDeleted
-  const nextStatus = NEXT_STATUS[concern.status]
+  const stage = displayStage(concern, { includeArchive: true })
   const navigate = useNavigate()
 
   const goToProfile = (e, studentId) => {
@@ -51,6 +32,11 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
       <div className="flex justify-between items-start mb-2">
         <div className="flex-1">
           <h3 className="text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
+          {concern.unreadMessages > 0 && (
+            <span className="mb-2 mr-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white" aria-label={`${concern.unreadMessages} new message${concern.unreadMessages > 1 ? 's' : ''}`}>
+              ✉ {concern.unreadMessages} new message{concern.unreadMessages > 1 ? 's' : ''}
+            </span>
+          )}
           {isCounselor && concern.immediateActionRequired && (
             <span className={`mb-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
               concern.urgentAlert?.acknowledged
@@ -65,7 +51,6 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
               <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${concern.assessment ? SEVERITY_STYLES[concern.assessment.severity] : 'bg-gray-100 text-gray-700'}`}>
                 {concern.assessment ? concern.assessment.severity.replaceAll('_', ' ') : 'Unassessed'}
               </span>
-              {concern.lifecycleStage && <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold capitalize text-indigo-800">{concern.lifecycleStage.replaceAll('_', ' ')}</span>}
               {(concern.classifications || []).map(item => <span key={item.key} className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-800">{item.label}</span>)}
             </div>
           )}
@@ -121,25 +106,13 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
             </p>
           )}
         </div>
-        {(!isDeleted || !isCounselor) && (
-          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[concern.status] || STATUS_COLORS.pending}`}>
-            {isDeleted && !isCounselor ? 'Archived record' : (STATUS_LABELS[concern.status] || concern.status)}
-          </span>
-        )}
+        <span className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${STAGE_COLORS[stage] || STAGE_COLORS.submitted}`} data-testid="concern-stage">
+          {stageLabel(stage)}
+        </span>
       </div>
 
-      {!isCounselor && !isDeleted && concern.lifecycleStage && (
-        <p className="mb-2 text-xs font-semibold text-primary-700">
-          Case stage: <span className="capitalize">{concern.lifecycleStage.replaceAll('_', ' ')}</span>
-          {concern.lifecycleStage === 'closed' && ' — Your case remains available for your records.'}
-        </p>
-      )}
-
-      {!isCounselor && isDeleted && (
-        <p className="mb-2 text-xs font-semibold text-slate-700">
-          Case stage: <span className="capitalize">{(concern.lifecycleStage || (concern.status === 'resolved' ? 'closed' : 'archived')).replaceAll('_', ' ')}</span>
-          {' — This resolved record remains available for your records.'}
-        </p>
+      {!isCounselor && ['closed', 'archived'].includes(stage) && (
+        <p className="mb-2 text-xs font-semibold text-primary-700">Your case remains available for your records.</p>
       )}
 
       <p className="mb-3 line-clamp-2 text-sm leading-6 text-gray-600">{concern.description}</p>
@@ -160,16 +133,6 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
                 >
                   View / Review
                 </button>
-                {nextStatus && (
-                  <button
-                    onClick={() => onStatusUpdate?.(concern.id, nextStatus)}
-                    disabled={isUpdating}
-                    className="px-3 py-1 text-xs bg-primary-100 text-primary-700 rounded hover:bg-primary-200 transition disabled:opacity-50 flex items-center gap-1"
-                  >
-                    {isUpdating && <Spinner className="h-3 w-3" />}
-                    Mark as {nextStatus === 'in_review' ? 'In Progress' : STATUS_LABELS[nextStatus]}
-                  </button>
-                )}
                 {canArchive && <button
                     onClick={() => onDelete?.(concern.id)}
                     disabled={isDeleting}

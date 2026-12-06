@@ -2,16 +2,21 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../FormDialog'
 import Spinner from '../Spinner'
 import ConcernFilters from './ConcernFilters'
 import ConcernCard from './ConcernCard'
 import Pagination from '../Pagination'
 import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
 import FollowUpQueue from './FollowUpQueue'
+import { displayStage, isFinalStage } from '../../utils/caseStages'
+
+const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 'follow_up', 'closure_review', 'closed', 'withdrawn']
 
 const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, generatingReport, refreshKey }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const openDialog = useFormDialog()
   const [concerns, setConcerns] = useState([])
   const [filteredConcerns, setFilteredConcerns] = useState([])
   const [loading, setLoading] = useState(true)
@@ -46,8 +51,8 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
     try {
       const params = new URLSearchParams()
       const currentStatus = overrideStatus ?? statusFilter
-      if (['pending', 'read', 'in_review', 'in_progress', 'resolved'].includes(currentStatus)) params.append('status', currentStatus)
-      if (['closed', 'withdrawn'].includes(currentStatus)) params.append('lifecycleStage', currentStatus)
+      if (['pending', 'in_progress', 'resolved'].includes(currentStatus)) params.append('status', currentStatus)
+      if (STAGE_FILTERS.includes(currentStatus)) params.append('lifecycleStage', currentStatus)
       if (currentStatus === 'archived' || currentStatus === 'deleted') params.append('archiveState', 'archived')
       if (categoryFilter !== 'all') params.append('category', categoryFilter)
       if (isCounselor && severityFilter !== 'all') params.append('severity', severityFilter)
@@ -105,6 +110,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
         ))
         },
         'concern:new': () => fetchConcerns(),
+        'concern:message': () => fetchConcerns(),
         'urgent-alert:acknowledged': () => fetchConcerns(),
         'concern:deleted': (data) => {
           setConcerns(prev => prev.filter(c => c.id !== data.concernId))
@@ -129,12 +135,23 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }, [fetchConcerns])
 
   useEffect(() => {
-    let filtered = concerns
-    if (!searchQuery.trim()) {
-      filtered = concerns
-    } else {
+    const markRead = (event) => {
+      const concernId = Number(event.detail?.concernId)
+      setConcerns(prev => prev.map(c => c.id === concernId ? { ...c, unreadMessages: 0 } : c))
+    }
+    window.addEventListener('concern:messages-read', markRead)
+    return () => window.removeEventListener('concern:messages-read', markRead)
+  }, [])
+
+  useEffect(() => {
+    // The stage shown can differ from the stored stage for concerns nobody has
+    // opened yet, so stage filters are checked against the displayed stage.
+    let filtered = STAGE_FILTERS.includes(statusFilter)
+      ? concerns.filter(c => displayStage(c) === statusFilter)
+      : concerns
+    if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
-      filtered = concerns.filter(c =>
+      filtered = filtered.filter(c =>
         c.title.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         (isCounselor && (
@@ -169,8 +186,14 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }
 
   const handleDelete = async (concernId) => {
-    const reason = window.prompt('Records archive reason:')
-    if (!reason?.trim()) return
+    const values = await openDialog({
+      title: 'Move to records archive',
+      description: 'The case leaves the active queue but stays in the records archive. The student keeps read-only access.',
+      submitLabel: 'Archive',
+      fields: [{ name: 'reason', label: 'Archive reason', type: 'textarea', required: true }],
+    })
+    if (!values) return
+    const { reason } = values
     setDeletingId(concernId)
     setConcerns(prev => prev.filter(c => c.id !== concernId))
     setFilteredConcerns(prev => prev.filter(c => c.id !== concernId))
@@ -188,8 +211,13 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }
 
   const handleRestore = async (concernId) => {
-    const reason = window.prompt('Reason for returning this case from the records archive:')
-    if (!reason?.trim()) return
+    const values = await openDialog({
+      title: 'Return case from archive',
+      submitLabel: 'Return from archive',
+      fields: [{ name: 'reason', label: 'Reason for returning this case', type: 'textarea', required: true }],
+    })
+    if (!values) return
+    const { reason } = values
     setRestoringId(concernId)
     try {
       const res = await axios.post(`/api/concerns/${concernId}/unarchive`, { reason })
@@ -230,9 +258,9 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   )), [concerns])
   const dashboardMetrics = useMemo(() => ({
     total: concerns.length,
-    pending: concerns.filter(concern => concern.status === 'pending').length,
-    inProgress: concerns.filter(concern => ['read', 'in_review'].includes(concern.status)).length,
-    resolved: concerns.filter(concern => ['resolved', 'closed'].includes(concern.status) || concern.lifecycleStage === 'closed').length,
+    pending: concerns.filter(concern => displayStage(concern) === 'submitted').length,
+    inProgress: concerns.filter(concern => !['submitted'].includes(displayStage(concern)) && !isFinalStage(displayStage(concern))).length,
+    resolved: concerns.filter(concern => isFinalStage(displayStage(concern))).length,
     urgent: unacknowledgedUrgentConcerns.length,
     due: concerns.filter(concern => ['due', 'overdue'].includes(concern.nextFollowUp?.dueState)).length,
     unassessed: concerns.filter(concern => !concern.assessment).length,
@@ -270,7 +298,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             { key: 'total', label: 'Total', value: dashboardMetrics.total, tone: 'border-slate-200 bg-white text-slate-900' },
-            { key: 'pending', label: 'Needs triage', value: dashboardMetrics.pending, tone: 'border-amber-200 bg-amber-50 text-amber-900' },
+            { key: 'pending', label: 'New (not opened)', value: dashboardMetrics.pending, tone: 'border-amber-200 bg-amber-50 text-amber-900' },
             { key: 'inProgress', label: 'In progress', value: dashboardMetrics.inProgress, tone: 'border-blue-200 bg-blue-50 text-blue-900' },
             { key: 'resolved', label: 'Resolved', value: dashboardMetrics.resolved, tone: 'border-emerald-200 bg-emerald-50 text-emerald-900' },
             ...(isCounselor ? [

@@ -135,6 +135,8 @@ export async function cleanAllTables(pool) {
         "concern_involved_students",
         "concern_status_history",
         "concern_reports",
+        "concern_message_reads",
+        "concern_messages",
         "concern_attachments",
         "notifications",
         "concerns",

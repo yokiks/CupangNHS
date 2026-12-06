@@ -8,6 +8,8 @@ import { calculateDueState } from "../services/followUpReminderService.js";
 import { getConcernAccess } from "../services/concernAccess.js";
 import { findCategoryByKey } from "../services/policyMappingService.js";
 import { writeAuditEvent } from "../services/auditService.js";
+import { alertCounselorsOfNewConcern } from "../services/counselorAlertService.js";
+import { getUnreadMessageCounts } from "./messageController.js";
 import { rolloutFeatures } from "../config/features.js";
 import {
     createUrgentAlert,
@@ -373,6 +375,16 @@ export const createConcern = async (req, res) => {
 
             broadcastToRole("guidance_counselor", "concern:new", concern);
 
+            // Email is sent in the background so a slow or failing mail
+            // server never delays or blocks the student's submission.
+            alertCounselorsOfNewConcern({
+                req,
+                concernId: result.insertId,
+                urgent: Boolean(urgentAlertId),
+                counselorIds: counselors.map(c => c.id),
+                submittedAt: concern.createdAt,
+            });
+
             return res.status(201).json(concern);
         } catch (error) {
             if (transactionStarted) await conn.rollback();
@@ -464,7 +476,7 @@ export const getConcerns = async (req, res) => {
                 }
             }
 
-            if (isCounselor && lifecycleStage && ["submitted", "triage", "assessed", "active_intervention", "referred", "follow_up", "closure_review", "closed", "withdrawn"].includes(lifecycleStage)) {
+            if (lifecycleStage && ["submitted", "triage", "assessed", "active_intervention", "referred", "follow_up", "closure_review", "closed", "withdrawn"].includes(lifecycleStage)) {
                 query += " AND c.lifecycle_stage = ?";
                 params.push(lifecycleStage);
             }
@@ -562,6 +574,9 @@ export const getConcerns = async (req, res) => {
                     c.nextFollowUp = nextFollowUpMap[c.id] || null;
                 }
             }
+
+            const unreadCounts = await getUnreadMessageCounts(conn, req.user, concerns.map((c) => c.id));
+            for (const c of concerns) c.unreadMessages = unreadCounts[c.id] || 0;
 
             return res.json(concerns);
         } finally {
@@ -1060,6 +1075,15 @@ export const generateConcernReport = async (req, res) => {
                 total: rows.length,
                 byStatus: STATUS_FLOW.reduce((acc, key) => {
                     acc[key] = rows.filter((row) => row.status === key).length;
+                    return acc;
+                }, {}),
+                byStage: rows.reduce((acc, row) => {
+                    // Same rule as the screens: "submitted" until opened, then "triage".
+                    const storedStage = row.lifecycle_stage || "submitted";
+                    const stage = row.status === "pending" && ["submitted", "triage"].includes(storedStage)
+                        ? "submitted"
+                        : (storedStage === "submitted" ? "triage" : storedStage);
+                    acc[stage] = (acc[stage] || 0) + 1;
                     return acc;
                 }, {}),
                 byCategory: rows.reduce((acc, row) => {

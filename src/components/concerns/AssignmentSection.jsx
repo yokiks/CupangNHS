@@ -49,6 +49,8 @@ const AssignmentSection = ({ concernId, onChanged }) => {
   }
 
   const active = assignments.find(item => !item.endedAt)
+  // One counselor who already owns the case: nothing to decide, so stay out of the way.
+  if (assignees.length === 1 && active && assignments.length === 1) return null
 
   return (
     <section className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
