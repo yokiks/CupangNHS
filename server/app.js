@@ -20,6 +20,24 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:3000";
 
 const app = express();
 
+// Behind a reverse proxy (nginx, a load balancer, a hosting platform), Express
+// sees the proxy's address on every request. TRUST_PROXY tells it which proxies
+// to believe for X-Forwarded-For/-Proto, so rate limiting keys on the real
+// client IP and req.secure reflects HTTPS. Use a hop count ("1" for a single
+// nginx) or Express address names ("loopback"); leave unset when the server
+// faces the internet directly, otherwise clients could spoof their IP.
+const parseTrustProxy = (rawValue) => {
+    const value = String(rawValue || "").trim();
+    if (!value || value.toLowerCase() === "false") return null;
+    if (value.toLowerCase() === "true") return true;
+    if (/^\d+$/.test(value)) return Number(value);
+    return value;
+};
+const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+if (trustProxy !== null) {
+    app.set("trust proxy", trustProxy);
+}
+
 // Attach a correlation ID to every request so support logs can trace a single
 // browser action without exposing request contents to the client.
 app.use((req, res, next) => {

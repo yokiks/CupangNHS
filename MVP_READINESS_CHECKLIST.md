@@ -72,6 +72,8 @@ Already in place:
 - [x] Security headers (nosniff, frame deny, referrer policy, HSTS over HTTPS)
 - [x] CORS limited to `CLIENT_ORIGIN`
 - [x] Upload limits: 10 MB, file type checked, extension matched to type
+- [x] No known vulnerabilities in production dependencies (`npm audit --omit=dev`, frontend and backend, December 7, 2026). Dev-only tooling still has advisories: the Vite dev server's esbuild (needs a Vite major upgrade) and the backend test runner.
+- [x] `TRUST_PROXY` setting so rate limits and HTTPS detection work behind nginx
 - [x] Concern attachments and enrollment proofs served only through authenticated routes
 - [x] Request IDs, health endpoint, graceful shutdown, clear error on port conflict
 
@@ -86,7 +88,7 @@ Acceptable for a pilot, fix later:
 
 - [ ] Choose hosting: a server for Node.js and MySQL, plus a place for the built frontend
 - [ ] Domain with HTTPS
-- [ ] Decide how the frontend reaches the API. Express does not serve `dist/`. Either use a reverse proxy (for example nginx) that sends `/api` to the backend, or build with `VITE_API_BASE_URL` set to the API address.
+- [x] Decide how the frontend reaches the API: nginx serves `dist/` and forwards `/api` and `/uploads` to the backend (`DEPLOYMENT.md`)
 - [ ] Keep the backend running and restart it after a crash or reboot (a process manager such as pm2, or a system service)
 - [ ] Production `server/.env` filled in from `server/.env.example`, with real secrets that are never committed
 - [ ] Run migrations on the production database (`npm --prefix server run migrate:latest`)
@@ -132,8 +134,8 @@ Without email, students cannot reset their own passwords and the counselor gets 
 ## 10. Documentation 🟡
 
 - [x] Operations runbook, UAT checklists, QA assessment, sprint reports
-- [ ] `AGENTS.md` and `README.md` say the database is SQLite; it is MySQL (`mysql2`, `DB_*` settings)
-- [ ] A short deployment guide for whoever hosts it
+- [x] `AGENTS.md` and `README.md` describe the database correctly (MySQL/MariaDB)
+- [x] A short deployment guide for whoever hosts it (`DEPLOYMENT.md`)
 - [ ] A one-page quick guide each for students and for the counselor
 
 ---
