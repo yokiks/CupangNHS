@@ -221,7 +221,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                     <span className="font-semibold">{historyLabel(h.newStatus)}</span>
                     <br />
                     <span className="text-gray-500">
-                      {new Date(h.timestamp).toLocaleString()} &mdash; by {h.changedBy}
+                      {new Date(h.timestamp).toLocaleString()}{h.changedBy ? <> &mdash; by {h.changedBy}</> : null}
                     </span>
                   </div>
                 ))}

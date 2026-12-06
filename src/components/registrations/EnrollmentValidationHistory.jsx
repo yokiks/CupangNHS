@@ -43,8 +43,37 @@ const EnrollmentValidationHistory = ({ studentId }) => {
     )
   }
 
+  const proofLink = (record) => record.schoolIdProofUrl ? (
+    <button
+      type="button"
+      onClick={() => downloadProtectedFile(record.schoolIdProofUrl, record.schoolIdProofName || 'enrollment-document')}
+      className="text-primary-700 font-medium hover:underline break-all text-left"
+    >
+      {record.schoolIdProofName || 'View School ID'}
+    </button>
+  ) : (
+    <span className="text-gray-500">{record.schoolIdProofName || 'N/A'}</span>
+  )
+
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Phones: one card per record instead of a sideways-scrolling table. */}
+    <ul className="space-y-3 sm:hidden">
+      {history.map((record) => (
+        <li key={record.id} className="rounded-xl border border-gray-200 p-3 text-sm">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-bold text-gray-900">{record.schoolYear?.label || 'N/A'}</p>
+            <p className="text-right text-gray-700">{formatGradeSection(record.gradeLevel, record.section)}</p>
+          </div>
+          <dl className="mt-2 space-y-1 text-gray-700">
+            <div className="flex gap-2"><dt className="shrink-0 text-gray-500">School ID:</dt><dd className="min-w-0">{proofLink(record)}</dd></div>
+            <div className="flex gap-2"><dt className="shrink-0 text-gray-500">Validated:</dt><dd>{new Date(record.validatedAt).toLocaleString()}</dd></div>
+            <div className="flex gap-2"><dt className="shrink-0 text-gray-500">Approved by:</dt><dd>{record.approvedBy.firstName} {record.approvedBy.lastName}</dd></div>
+          </dl>
+        </li>
+      ))}
+    </ul>
+    <div className="hidden overflow-x-auto sm:block">
       <table className="min-w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 text-left text-gray-600">
@@ -65,17 +94,7 @@ const EnrollmentValidationHistory = ({ studentId }) => {
                 {formatGradeSection(record.gradeLevel, record.section)}
               </td>
               <td className="py-4 pr-4">
-                {record.schoolIdProofUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => downloadProtectedFile(record.schoolIdProofUrl, record.schoolIdProofName || 'enrollment-document')}
-                    className="text-primary-700 font-medium hover:underline"
-                  >
-                    {record.schoolIdProofName || 'View School ID'}
-                  </button>
-                ) : (
-                  <span className="text-gray-500">{record.schoolIdProofName || 'N/A'}</span>
-                )}
+                {proofLink(record)}
               </td>
               <td className="py-4 pr-4 text-gray-700 whitespace-nowrap">
                 {new Date(record.validatedAt).toLocaleString()}
@@ -88,6 +107,7 @@ const EnrollmentValidationHistory = ({ studentId }) => {
         </tbody>
       </table>
     </div>
+    </>
   )
 }
 

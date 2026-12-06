@@ -46,8 +46,13 @@ Legend: ✅ Done · 🟡 Partly done · ❌ Not done
 - [x] Mobile menu, compact student dashboard, full-screen case panels on phones
 - [x] Buttons tall enough to tap on touch screens; no iPhone zoom on form fields
 - [x] Empty, loading and error states on the concern list
+- [x] Login, Register, Forgot and Reset Password checked at phone and tablet width
+- [x] All six case-review tabs checked on a phone with real data; the active tab scrolls into view
+- [x] Student profile, School Years and the student's own concern view checked on a phone
+- [x] Tablet (768px) and 1024px checked; tablets get the menu button instead of a crowded top bar
+- [ ] Revalidation page checked in code only (it opens only for accounts pending revalidation)
 - [ ] Test on a real Android phone and a real iPhone (so far only phone-size browser emulation)
-- [ ] Check every case-workflow tab on a phone with real data. Only "Review intake" was checked on screen, because the demo data was reset during testing.
+- [ ] Accessibility pass: screen reader, keyboard-only use, colour contrast
 
 ## 3. Automated tests 🟡
 

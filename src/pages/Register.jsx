@@ -71,7 +71,7 @@ const FieldMessage = ({ error, note, success = false }) => (
 );
 
 const RegistrationNotice = () => (
-  <div className="rounded-2xl border border-yellow-200 bg-yellow-50 px-5 py-4 text-sm leading-6 text-yellow-900">
+  <div className="rounded-2xl border border-yellow-200 bg-yellow-50 px-4 py-3 sm:px-5 sm:py-4 text-sm leading-6 text-yellow-900">
     <p className="font-bold">Important Notice</p>
     <p className="mt-1">
       Please provide complete, accurate, and truthful information during registration. Submitted details will be used for account verification and school-related purposes. All personal information will be handled confidentially in accordance with the Data Privacy Act of 2012 (RA 10173).
@@ -320,12 +320,12 @@ const Register = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow flex items-center justify-center px-4 py-8 md:py-12">
+      <main className="flex-grow flex items-center justify-center px-3 py-6 sm:px-4 md:py-12">
         <div className="w-full max-w-4xl">
 
           <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
 
-            <div className="relative p-6 md:p-10">
+            <div className="relative p-4 sm:p-6 md:p-10">
 
               {/* Header */}
               <div className="text-center mb-8">
@@ -380,7 +380,7 @@ const Register = () => {
                 {formData.role === 'student' && (
                   <>
                     {/* Student Details */}
-                    <div className="bg-white rounded-2xl p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Student Details</h3>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -490,7 +490,7 @@ const Register = () => {
                     </div>
 
                     {/* Parent Info */}
-                    <div className="bg-white rounded-2xl p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Parent / Guardian Information</h3>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -545,7 +545,7 @@ const Register = () => {
                       </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Proof of Enrollment</h3>
                       <div>
                         <label className="block font-semibold mb-1">School ID *</label>
@@ -568,7 +568,7 @@ const Register = () => {
                 {/* Guidance Counselor form removed: counselors will receive provisioned accounts */}
 
                 {/* Username + Password */}
-                <div className="bg-white rounded-2xl p-6 shadow-md border-2 border-primary-100">
+                <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                   <h3 className="text-xl font-bold text-primary-700 mb-4">Login Credentials</h3>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

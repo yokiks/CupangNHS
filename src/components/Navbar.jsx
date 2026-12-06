@@ -31,7 +31,7 @@ const Navbar = () => {
             className="flex items-center gap-3 hover:opacity-90 transition-all duration-300 group"
             onClick={closeMenu}
           >
-            <div className="relative">
+            <div className="relative shrink-0">
               <div className="absolute inset-0 bg-white rounded-full blur-md opacity-30 group-hover:opacity-50 transition-opacity"></div>
               <img 
                 src="/images/cunhs_logo.png" 
@@ -40,7 +40,7 @@ const Navbar = () => {
               />
             </div>
             <div className="flex flex-col">
-              <span className="font-bold text-base md:text-lg leading-tight">Cupang National High School</span>
+              <span className="font-bold text-base xl:text-lg leading-tight">Cupang National High School</span>
               <span className="text-xs text-primary-100 hidden sm:block">Excellence in Education</span>
             </div>
           </Link>
@@ -50,7 +50,7 @@ const Navbar = () => {
             {/* Hamburger Button (Mobile Only) */}
             <button
               onClick={toggleMenu}
-              className="md:hidden p-2 rounded-lg hover:bg-white hover:bg-opacity-10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-50 backdrop-blur-sm"
+              className="lg:hidden p-2 rounded-lg hover:bg-white hover:bg-opacity-10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-50 backdrop-blur-sm"
               aria-label="Toggle menu"
             >
               <svg
@@ -79,11 +79,11 @@ const Navbar = () => {
           </div>
 
           {/* Desktop Menu */}
-          <ul className="hidden md:flex items-center gap-2 lg:gap-3">
+          <ul className="hidden lg:flex items-center gap-2 xl:gap-3">
             <li>
               <Link 
                 to="/" 
-                className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                   isActive('/') 
                     ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm' 
                     : 'hover:bg-white hover:bg-opacity-10'
@@ -98,7 +98,7 @@ const Navbar = () => {
             <li>
               <Link 
                 to="/about" 
-                className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                   isActive('/about') 
                     ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm' 
                     : 'hover:bg-white hover:bg-opacity-10'
@@ -113,7 +113,7 @@ const Navbar = () => {
             <li>
               <Link 
                 to="/concerns" 
-                className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                   isActive('/concerns') 
                     ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm' 
                     : 'hover:bg-white hover:bg-opacity-10'
@@ -130,7 +130,7 @@ const Navbar = () => {
                 <li>
                   <Link 
                     to="/dashboard" 
-                    className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                    className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                       isActive('/dashboard')
                         ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm' 
                         : 'hover:bg-white hover:bg-opacity-10'
@@ -146,7 +146,7 @@ const Navbar = () => {
                   <li>
                     <Link
                       to="/school-years"
-                      className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                      className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                         isActive('/school-years')
                           ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm'
                           : 'hover:bg-white hover:bg-opacity-10'
@@ -162,7 +162,7 @@ const Navbar = () => {
                 <li>
                   <button 
                     onClick={logout}
-                    className="px-4 py-2 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg transition-all duration-300 font-semibold shadow-lg backdrop-blur-sm flex items-center gap-2"
+                    className="px-3 xl:px-4 py-2 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg transition-all duration-300 font-semibold shadow-lg backdrop-blur-sm flex items-center gap-2 whitespace-nowrap"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -175,7 +175,7 @@ const Navbar = () => {
               <li>
                 <Link 
                   to="/login" 
-                  className={`px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 ${
+                  className={`px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap ${
                     isActive('/login') 
                       ? 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm' 
                       : 'hover:bg-white hover:bg-opacity-10'
@@ -193,7 +193,7 @@ const Navbar = () => {
 
         {/* Mobile Menu */}
         <div 
-          className={`md:hidden overflow-hidden transition-all duration-300 ease-in-out ${
+          className={`lg:hidden overflow-hidden transition-all duration-300 ease-in-out ${
             isMenuOpen ? 'max-h-[calc(100dvh-4.5rem)] overflow-y-auto opacity-100' : 'max-h-0 opacity-0'
           }`}
         >
