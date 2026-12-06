@@ -3,7 +3,7 @@
 ## Purpose
 This repository is a full-stack student concern management system.
 - Frontend: React + Tailwind CSS + Vite
-- Backend: Node.js + Express + SQLite (server directory)
+- Backend: Node.js + Express + MySQL/MariaDB via Knex and `mysql2` (server directory)
 - Authentication: JWT and bcrypt
 - Testing: Playwright end-to-end tests and backend integration tests
 
@@ -16,7 +16,9 @@ This repository is a full-stack student concern management system.
 - `server/server.js` - Express server startup
 - `server/routes/` - request routing
 - `server/controllers/` - business logic for auth, concerns, notifications, reports, students
-- `server/db/knex.js` - database configuration
+- `server/db/knex.js` - shared Knex instance
+- `server/knexfile.js` - database connection settings (reads `DB_*` from `server/.env`)
+- `server/migrations/` - Knex migrations; the source of truth for the schema
 - `server/middleware/authMiddleware.js` - protected route enforcement
 
 ## Recommended commands
@@ -34,7 +36,9 @@ Use from repository root.
 The backend loads `.env` from `server/.env`.
 - `PORT` controls the backend port
 - `JWT_SECRET` is required for auth
-- backend database is SQLite and created automatically on first run
+- Database: MySQL or MariaDB, set with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (defaults: `localhost`, `3306`, `cupangnhs`, `root`, empty password)
+- The database itself must already exist; the server runs `knex.migrate.latest()` on startup to create and update tables
+- See `server/.env.example` for every setting
 
 ## Frontend conventions
 - Uses React Router v6 for routing
@@ -47,12 +51,14 @@ The backend loads `.env` from `server/.env`.
 - Controllers are separated from routes
 - Route files live in `server/routes`
 - Authentication middleware protects backend endpoints
-- Database setup and migrations are in `server/` (though current repo uses SQLite file creation at startup)
+- Schema changes go in a new Knex migration in `server/migrations/` (`npm --prefix server run migrate:make <name>`); never edit an existing migration
+- If startup reports a stale migration lock, run `npm --prefix server run migrate:unlock` once after confirming no other server is running
 
 ## Testing notes
 - `tests/e2e/` contains Playwright flow tests
 - Backend tests are under `server/tests`
 - Use `npm run test:e2e` for frontend flows and `npm --prefix server run test` for backend integration tests
+- Both use the separate `cupangnhs_test` database (`server/.env.test`), never the main one. Backend tests wipe it, which also removes the local demo accounts (`tests/demo/DEMO_ACCOUNTS.md`)
 
 ## Figma / design note
 No Figma assets or Figma references were found in the repository.
