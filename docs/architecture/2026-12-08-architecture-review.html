@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Architecture review: CupangNHS frontend</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+</script>
+<style>
+  .seam { border-style: dashed !important; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc; }
+  .lbl { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+  .diagram { min-height: 300px; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
+
+<header class="space-y-4">
+  <p class="lbl text-slate-500">feat/supabase-migration · 597a505 · 8 Dec 2026</p>
+  <h1 class="font-serif text-4xl">CupangNHS frontend: deepening opportunities</h1>
+  <div class="flex flex-wrap gap-5 text-sm text-slate-600">
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border-2 border-slate-400 rounded-sm"></span>module</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-8 border-t-2 border-dashed border-slate-500"></span>seam</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-8 border-t-2 border-red-600"></span>leakage</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep rounded-sm"></span>deep module</span>
+  </div>
+  <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm space-y-1">
+    <p class="font-semibold text-red-800">Two bugs found on the way (fix regardless of which candidate you pick)</p>
+    <p><span class="font-mono">AssessmentSection.jsx:16</span> fills the datetime input with <span class="font-mono">toISOString()</span> (UTC); <span class="font-mono">isoOrNull</span> saves it back as local time. <b>Response due date drifts 8 hours earlier on every save.</b></p>
+    <p><span class="font-mono">StudentProfile.jsx:20,160</span> badge maps concern statuses, not account statuses: <span class="font-mono">active</span>, <span class="font-mono">inactive</span>, <span class="font-mono">graduated</span>, <span class="font-mono">transferred</span> render an empty badge.</p>
+  </div>
+</header>
+
+<section id="candidates" class="space-y-14">
+
+<!-- 1 -->
+<article id="c1" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">1 · Deepen the case workspace module</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">ports &amp; adapters</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>components/concerns/CounselorReviewPanel.jsx (599)</li>
+    <li>components/concerns/AssessmentSection.jsx</li>
+    <li>components/concerns/AssignmentSection.jsx</li>
+    <li>components/concerns/SpecialClassificationSection.jsx</li>
+    <li>components/concerns/ApplicableProceduresSection.jsx</li>
+    <li>components/concerns/CaseGovernanceSection.jsx</li>
+    <li>components/concerns/CaseActionWorkspace.jsx</li>
+    <li>components/concerns/FollowUpSection.jsx</li>
+    <li>components/concerns/CaseDispositionSection.jsx</li>
+    <li>lib/caseWork.js · lib/governance.js</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">Before · 9 loaders, 4 copies of assignees</p>
+      <pre class="mermaid">
+flowchart TB
+  P[CounselorReviewPanel<br/>getCaseReport + nextStep]
+  P --> A[Assessment]
+  P --> G[Assignment]
+  P --> PR[Procedures]
+  P --> GV[Governance]
+  P --> AW[ActionWorkspace]
+  P --> F[FollowUp]
+  P --> D[Disposition]
+  G --> U1((assignees))
+  AW --> U2((assignees))
+  F --> U3((assignees))
+  PR --> X1((procedures))
+  GV --> X2((procedures))
+  F -.followups:refresh.-> W{{window events}}
+  D -.notifications:refresh.-> W
+  P -.notifications:refresh.-> W
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class W leak
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4 diagram flex flex-col">
+      <p class="lbl text-slate-500 mb-2">After · one interface per concern</p>
+      <div class="flex-1 flex flex-col gap-3 justify-center">
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="border rounded p-1 lbl text-slate-500">Assessment</div>
+          <div class="border rounded p-1 lbl text-slate-500">Actions</div>
+          <div class="border rounded p-1 lbl text-slate-500">Follow-up</div>
+          <div class="border rounded p-1 lbl text-slate-500">Disposition</div>
+        </div>
+        <div class="border-t-2 border-dashed border-slate-500 relative"><span class="absolute -top-3 right-0 bg-white px-1 lbl text-slate-500">seam</span></div>
+        <div class="deep rounded-xl p-5 space-y-3">
+          <p class="font-semibold">Case workspace module</p>
+          <p class="text-xs text-slate-300">case data · next step · closure readiness · run(action) → refresh + notify</p>
+          <div class="grid grid-cols-3 gap-2 text-[10px] text-slate-400">
+            <span class="border border-slate-600 rounded px-1">loader + cache</span>
+            <span class="border border-slate-600 rounded px-1">busy / toast shape</span>
+            <span class="border border-slate-600 rounded px-1">refresh fan-out</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center text-xs">
+          <div class="border-2 rounded p-1">Supabase adapter</div>
+          <div class="border-2 border-dashed rounded p-1">in-memory adapter (tests)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p><b>Problem.</b> Understanding one case means bouncing through 9 section modules, each with its own load, busy flag, try/toast and refresh event; the same data is fetched 2–4 times.</p>
+  <p><b>Solution.</b> One case workspace module owns a concern's case data, the counselor's next step, closure readiness and every mutation's refresh; sections become views of it.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>Leverage: one interface, 9 call sites</li>
+    <li>Locality: refresh bugs live in one module</li>
+    <li><span class="font-mono">nextStep</span>, readiness, transitions become testable</li>
+    <li>Two adapters justify the seam</li>
+    <li>Deletes ~9 loaders and 3 window events</li>
+  </ul>
+</article>
+
+<!-- 2 -->
+<article id="c2" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">2 · Create the account &amp; enrollment module</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">local-substitutable</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+    <li>context/AuthContext.jsx (315)</li>
+    <li>pages/Register.jsx (700)</li>
+    <li>pages/Revalidation.jsx · pages/StudentProfile.jsx</li>
+    <li>pages/Dashboard.jsx (photo upload, status banners)</li>
+    <li>registrations/PendingRegistrations.jsx</li>
+    <li>registrations/RevalidationReview.jsx</li>
+    <li>registrations/StudentAccountManager.jsx</li>
+    <li>registrations/EnrollmentValidationHistory.jsx</li>
+    <li>registrations/rosterLookup.js</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">Before · supabase reached from 10 files</p>
+      <div class="relative">
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="border rounded p-2">AuthContext<br/><span class="text-red-600">profiles · student_records · history · 3 rpc · fn</span></div>
+          <div class="border rounded p-2">Register<br/><span class="text-red-600">rules ×2</span></div>
+          <div class="border rounded p-2">PendingRegistrations<br/><span class="text-red-600">profiles · rpc(fn chosen in JSX)</span></div>
+          <div class="border rounded p-2">RevalidationReview<br/><span class="text-red-600">revalidation_requests · grade rules</span></div>
+          <div class="border rounded p-2">StudentAccountManager<br/><span class="text-red-600">profiles · storage · rpc</span></div>
+          <div class="border rounded p-2">StudentProfile<br/><span class="text-red-600">3 rpc · grade parser #3</span></div>
+          <div class="border rounded p-2">Revalidation<br/><span class="text-red-600">2 rpc · proof rules #2</span></div>
+          <div class="border rounded p-2">Dashboard<br/><span class="text-red-600">profiles.update · storage</span></div>
+        </div>
+        <div class="mt-3 border-2 border-red-500 rounded p-2 text-center text-xs">supabase client</div>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4 diagram flex flex-col justify-center gap-3">
+      <p class="lbl text-slate-500">After</p>
+      <div class="grid grid-cols-4 gap-2 text-center lbl text-slate-500">
+        <div class="border rounded p-1">Auth</div><div class="border rounded p-1">Register</div><div class="border rounded p-1">Review</div><div class="border rounded p-1">Profile</div>
+      </div>
+      <div class="border-t-2 border-dashed border-slate-500"></div>
+      <div class="deep rounded-xl p-5 space-y-2">
+        <p class="font-semibold">Account &amp; enrollment module</p>
+        <p class="text-xs text-slate-300">loadAccount · register · review(decision) · revalidate · setStatus · photo</p>
+        <p class="text-[11px] text-slate-400">inside: profile mapper, roster join, grade progression, status labels, eligibility, proof rules</p>
+      </div>
+      <div class="border-2 rounded p-1 text-center text-xs">supabase (only here)</div>
+    </div>
+  </div>
+  <p><b>Problem.</b> The account side never got a lib module during the migration: 14 direct table queries, 3 copies of the profile/roster join, 4 status-label maps and 3 grade parsers live in JSX.</p>
+  <p><b>Solution.</b> One module owns accounts, registration, account review and revalidation; AuthContext keeps only session state.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>Locality: grade rules in one place</li>
+    <li>Leverage: 10 files, one interface</li>
+    <li>Register validation written once</li>
+    <li>Tested against local Supabase / PGlite</li>
+    <li>Fixes the empty account-status badge</li>
+  </ul>
+</article>
+
+<!-- 3 -->
+<article id="c3" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">3 · One live-updates module instead of window events</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600">
+    <li>lib/notifications.js (listen) · components/NotificationFab.jsx · concerns/ConcernList.jsx</li>
+    <li>concerns/FollowUpQueue.jsx · concerns/MessageThread.jsx · pages/Dashboard.jsx (3 refreshKeys)</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">Before · 3 refresh mechanisms</p>
+      <pre class="mermaid">
+flowchart LR
+  RT[Realtime listen] --> FAB[NotificationFab]
+  RT --> CL[ConcernList]
+  POLL[30s poll] --> FAB
+  CL -. notifications:refresh .-> FAB
+  FS[FollowUpSection] -. followups:refresh .-> FQ[FollowUpQueue]
+  CF[ConcernForm] -. notifications:push .-> FAB
+  MT[MessageThread] -. messages-read .-> CL
+  DB[Dashboard refreshKey x3] --> CL
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class CL,FAB,FQ leak
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4 diagram flex flex-col justify-center gap-4">
+      <p class="lbl text-slate-500">After</p>
+      <div class="deep rounded-xl p-5">
+        <p class="font-semibold">Live updates module</p>
+        <p class="text-xs text-slate-300">subscribe(topic, handler) · announce(topic)</p>
+        <p class="text-[11px] text-slate-400 mt-2">one Realtime channel per user · re-subscribes on sign-in change · local announcements</p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center lbl text-slate-500">
+        <div class="border rounded p-1">Fab</div><div class="border rounded p-1">Lists</div><div class="border rounded p-1">Queue</div>
+      </div>
+    </div>
+  </div>
+  <p><b>Problem.</b> Five string-named window events, polling, Realtime and refreshKey props overlap; nobody owns "what refreshes when", and each mount opens its own Realtime channel.</p>
+  <p><b>Solution.</b> One module owns topics, the single per-user channel and local announcements.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>Locality: refresh rules in one place</li>
+    <li>Fewer Realtime connections on free plan</li>
+    <li>Fixes stale channel after user switch</li>
+  </ul>
+  <p class="text-xs text-slate-500">Overlaps candidate 1: the case workspace module would announce through this.</p>
+</article>
+
+<!-- 4 -->
+<article id="c4" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">4 · Grow caseStages into the concern vocabulary module</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600">
+    <li>utils/caseStages.js · lib/concerns.js · lib/caseWork.js (isoOrNull) · lib/governance.js</li>
+    <li>title-case helper ×6 · local-datetime ×3 · file rules ×2 (MessageThread 5 files vs concerns 10)</li>
+    <li>NotificationFab (status parsed from message text) · CaseActionWorkspace (referral transitions)</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">Before · mass: interface ≈ implementation, ×N copies</p>
+      <div class="flex items-end gap-3 h-56">
+        <div class="flex flex-col items-center gap-1"><div class="w-10 h-16 border-2 border-slate-400"></div><div class="w-10 h-20 bg-slate-200"></div><span class="lbl">labels</span></div>
+        <div class="flex flex-col items-center gap-1"><div class="w-10 h-10 border-2 border-slate-400"></div><div class="w-10 h-12 bg-slate-200"></div><span class="lbl">dates</span></div>
+        <div class="flex flex-col items-center gap-1"><div class="w-10 h-14 border-2 border-slate-400"></div><div class="w-10 h-16 bg-slate-200"></div><span class="lbl">files</span></div>
+        <div class="flex flex-col items-center gap-1"><div class="w-10 h-12 border-2 border-slate-400"></div><div class="w-10 h-14 bg-slate-200"></div><span class="lbl">transitions</span></div>
+        <div class="flex flex-col items-center gap-1"><div class="w-10 h-8 border-2 border-red-500"></div><div class="w-10 h-10 bg-red-100"></div><span class="lbl text-red-600">UTC bug</span></div>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-3">After · thin interface, tall implementation</p>
+      <div class="flex items-end gap-3 h-56">
+        <div class="flex flex-col items-center gap-1"><div class="w-40 h-8 border-2 border-slate-800"></div><div class="w-40 h-40 deep flex items-center justify-center text-xs">concern vocabulary</div><span class="lbl">label · allowedNext · toLocalInput · checkFiles</span></div>
+      </div>
+    </div>
+  </div>
+  <p><b>Problem.</b> Stage/status labels, local-datetime conversion, attachment rules and status transitions are re-implemented per component; one copy already drifts the due date.</p>
+  <p><b>Solution.</b> caseStages.js becomes the single home for concern vocabulary rules, with a small unit-test runner (Vitest) added.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>First frontend unit tests</li>
+    <li>Locality: one date conversion</li>
+    <li>Delete ~12 duplicate helpers</li>
+  </ul>
+  <p class="text-xs text-slate-500">Watch for: pure functions extracted without locality. Only rules with more than one caller move here; one-off drafts stay with their section.</p>
+</article>
+
+<!-- 5 -->
+<article id="c5" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">5 · Remove the dead Express seam</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">deletion</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600">
+    <li>AuthContext.jsx:2,8 (axios) · vite.config.js /api proxy · .env.example VITE_API_BASE_URL</li>
+    <li>FormDialog.jsx:52 err.response.data · CounselorReviewPanel.jsx:111,169 {data:…}</li>
+    <li>playwright.config.js · tests/e2e/concern-flow.spec.js (targets /api) · package.json server scripts</li>
+  </ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">Before · two backends, one live</p>
+      <pre class="mermaid">
+flowchart LR
+  UI[src] --> SB[(Supabase)]
+  UI -. axios defaults .-> EX[server/ Express]
+  E2E[Playwright e2e] --> EX
+  VP[vite /api proxy] --> EX
+  classDef dead stroke:#dc2626,stroke-width:2px,stroke-dasharray:4 4;
+  class EX,E2E,VP dead
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4 diagram">
+      <p class="lbl text-slate-500 mb-2">After · one seam, tested</p>
+      <pre class="mermaid">
+flowchart LR
+  UI[src] --> SB[(Supabase)]
+  E2E[Playwright e2e] --> UI
+  SB --- L[(local / test project)]
+      </pre>
+    </div>
+  </div>
+  <p><b>Problem.</b> No src code path uses Express, but axios, the proxy and axios-shaped error reads remain, and the only e2e spec still drives Express, so the Supabase frontend has no end-to-end coverage.</p>
+  <p><b>Solution.</b> Delete the frontend's Express leftovers (server/ untouched) and repoint the e2e spec at Supabase.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1">
+    <li>One error shape across modules</li>
+    <li>E2E covers the real stack</li>
+  </ul>
+  <div class="rounded border border-amber-300 bg-amber-50 p-2 text-xs">Deciding where e2e runs (dev project vs. local Supabase) is the open question; server/ stays per project rule.</div>
+</article>
+
+<!-- 6 -->
+<article id="c6" class="rounded-2xl bg-white border border-slate-200 p-8 space-y-6 shadow-sm">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="font-serif text-2xl">6 · Split the Dashboard chunk by role</h2>
+    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Speculative</span>
+    <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-600"><li>pages/Dashboard.jsx (607) · main.jsx (pages already lazy)</li></ul>
+  <div class="grid md:grid-cols-2 gap-6">
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="lbl text-slate-500 mb-2">Before</p>
+      <div class="space-y-1">
+        <div class="h-8 border-l-4 border-slate-400 bg-slate-100 pl-2 text-xs flex items-center">student view</div>
+        <div class="h-8 border-l-4 border-slate-400 bg-slate-100 pl-2 text-xs flex items-center">counselor panel + 8 sections</div>
+        <div class="h-8 border-l-4 border-slate-400 bg-slate-100 pl-2 text-xs flex items-center">registrations ×4</div>
+        <div class="h-8 border-l-4 border-slate-400 bg-slate-100 pl-2 text-xs flex items-center">reports · specialized ops</div>
+        <p class="text-xs text-red-600 pt-1">all shipped to every role</p>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-4">
+      <p class="lbl text-slate-500 mb-2">After</p>
+      <div class="grid grid-cols-3 gap-2 text-xs text-center">
+        <div class="border-2 rounded p-3">student dashboard</div>
+        <div class="border-2 rounded p-3">counselor dashboard</div>
+        <div class="border-2 rounded p-3">staff dashboard</div>
+      </div>
+    </div>
+  </div>
+  <p><b>Problem.</b> Dashboard mixes three roles' screens, photo cropping and status banners; every role downloads the counselor code (the known 500 kB warning).</p>
+  <p><b>Solution.</b> One lazy-loaded dashboard per role behind a thin router.</p>
+  <ul class="list-disc pl-6 text-sm space-y-1"><li>Smaller student bundle</li><li>Clears chunk-size warning</li></ul>
+  <p class="text-xs text-slate-500">Speculative: mostly a bundle win, not depth. Easier after 1 and 2 shrink Dashboard.</p>
+</article>
+
+<div class="rounded-lg border border-slate-200 bg-white p-5 text-sm text-slate-600">
+  <p class="font-semibold text-slate-800 mb-1">Not proposed</p>
+  <p>The one-line <span class="font-mono">rpc()</span> functions in caseWork.js, governance.js and schoolYears.js fail the deletion test, but they are the only place parameter names are mapped; folding them away would scatter <span class="font-mono">p_*</span> names into JSX. Leave them; candidate 1 absorbs their callers. Do remove the duplicate <span class="font-mono">listSchoolYears</span> in caseWork.js.</p>
+</div>
+</section>
+
+<section id="top-recommendation" class="rounded-2xl deep p-10 space-y-3">
+  <p class="lbl text-slate-400">Top recommendation</p>
+  <h2 class="font-serif text-3xl"><a href="#c2" class="underline decoration-emerald-400">2 · Account &amp; enrollment module</a></h2>
+  <p class="text-slate-300">It is the one area the migration left with no module at all: direct table queries in 10 files, rules copied 3–4 times, and a visible bug. The seam is obvious (everything already hits Supabase tables or RPCs), it is testable against the PGlite harness <span class="font-mono">test:db</span> already uses, and it takes most of the weight out of Register, AuthContext and Dashboard. Case workspace (1) has more leverage but more design risk; do it second.</p>
+</section>
+
+</main>
+</body>
+</html>
