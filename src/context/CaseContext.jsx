@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
 import { createCaseWorkspace } from '../lib/caseWorkspace'
 import { useToast } from './ToastContext'
@@ -37,9 +37,14 @@ export const CaseProvider = ({ concernId, children }) => {
 //   reload()
 //   loading, error
 // }
-export const useCase = () => {
+const useWorkspace = () => {
   const workspace = useContext(CaseContext)
   if (!workspace) throw new Error('useCase must be used within a CaseProvider')
+  return workspace
+}
+
+export const useCase = () => {
+  const workspace = useWorkspace()
   const state = useSyncExternalStore(workspace.subscribe, workspace.getState)
   return {
     ...state,
@@ -47,4 +52,36 @@ export const useCase = () => {
     run: workspace.run,
     reload: workspace.reload,
   }
+}
+
+// The counselors a case can be assigned to: [] until they load. Loaded once
+// per open case, however many sections ask.
+export const useAssignees = () => {
+  const workspace = useWorkspace()
+  const { showToast } = useToast()
+  const [assignees, setAssignees] = useState([])
+  useEffect(() => {
+    let current = true
+    workspace.assignees().then(
+      (list) => { if (current) setAssignees(list) },
+      () => { if (current) showToast('Unable to load the guidance counselors.', 'error') }
+    )
+    return () => { current = false }
+  }, [workspace, showToast])
+  return assignees
+}
+
+// The case's procedures, { procedures, availableProcedures }: empty until
+// they load, then kept current after every action that changes them.
+const NO_PROCEDURES = { procedures: [], availableProcedures: [] }
+export const useProcedures = () => {
+  const workspace = useWorkspace()
+  const { showToast } = useToast()
+  const state = useSyncExternalStore(workspace.subscribe, workspace.getState)
+  const loaded = state.procedures !== null
+  useEffect(() => {
+    if (loaded) return
+    workspace.loadProcedures().catch(() => showToast('Unable to load applicable procedures.', 'error'))
+  }, [workspace, loaded, showToast])
+  return state.procedures || NO_PROCEDURES
 }

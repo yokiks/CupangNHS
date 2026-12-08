@@ -1,15 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
-import {
-  listSpecializedStaff,
-  getCaseGrants,
-  grantCaseAccess,
-  revokeCaseAccess,
-  getProcedureCheckpoints,
-  updateProcedureCheckpoint,
-  getCaseAudit,
-} from '../../lib/governance'
-import { getProcedures } from '../../lib/caseWork'
+import { useEffect, useState } from 'react'
+import { listSpecializedStaff, getCaseGrants, getProcedureCheckpoints, getCaseAudit } from '../../lib/governance'
+import { caseActions } from '../../lib/caseWorkspace'
 import { errorMessage } from '../../lib/supabase'
+import { useCase, useProcedures } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 
@@ -22,108 +15,93 @@ const PROCEDURES = [
   ['safeguarding', 'Harassment/Discrimination Safeguarding'],
 ]
 
-const CaseGovernanceSection = ({ concernId, onChanged }) => {
+const CaseGovernanceSection = () => {
   const { showToast } = useToast()
   const openDialog = useFormDialog()
+  const { concernId, caseData, run } = useCase()
+  const { procedures } = useProcedures()
   const [staff, setStaff] = useState([])
   const [grants, setGrants] = useState([])
   const [events, setEvents] = useState([])
-  const [procedureKey, setProcedureKey] = useState('anti_bullying')
-  const [routingSuggestion, setRoutingSuggestion] = useState(null)
+  const [chosenProcedureKey, setChosenProcedureKey] = useState(null)
   const [checkpoints, setCheckpoints] = useState([])
   const [selectedUserId, setSelectedUserId] = useState('')
   const [reason, setReason] = useState('')
 
   const selectedStaff = staff.find(item => String(item.id) === String(selectedUserId))
   const specializedStaffAvailable = staff.length > 0 || grants.some(item => !item.revokedAt)
+  // The first confirmed or suggested procedure picks the checklist shown,
+  // until the counselor picks another.
+  const routingSuggestion = procedures.find(item => ['confirmed', 'suggested'].includes(item.decision) && PROCEDURES.some(([key]) => key === item.key)) || null
+  const procedureKey = chosenProcedureKey || routingSuggestion?.key || PROCEDURES[0][0]
 
-  const loadGovernance = useCallback(async () => {
-    try {
-      const [audit, procedures] = await Promise.all([
-        getCaseAudit(concernId),
-        getProcedures(concernId),
-      ])
+  // The audit trail and access grants reload whenever the case does (after
+  // every save).
+  useEffect(() => {
+    let current = true
+    const load = async () => {
+      const audit = await getCaseAudit(concernId)
       // Specialized-staff access is optional: it is switched off for a
       // single-counselor school, so a refusal here simply hides those controls.
       const [staffList, access] = await Promise.all([
         listSpecializedStaff().catch(() => null),
         getCaseGrants(concernId).catch(() => null),
       ])
+      if (!current) return
       // The guidance counselor is already the automatic case owner. This
       // list is only for granting access to additional specialized staff.
       setStaff((staffList?.staff || []).filter(item => item.role !== 'guidance_counselor'))
       setGrants(access?.grants || [])
       setEvents(audit?.events || [])
-      const suggested = (procedures?.procedures || []).find(item => ['confirmed', 'suggested'].includes(item.decision) && PROCEDURES.some(([key]) => key === item.key))
-      if (suggested) {
-        setProcedureKey(suggested.key)
-        setRoutingSuggestion(suggested)
-      }
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to load case governance records.'), 'error')
     }
-  }, [concernId, showToast])
+    load().catch(error => showToast(errorMessage(error, 'Unable to load case governance records.'), 'error'))
+    return () => { current = false }
+  }, [concernId, caseData, showToast])
 
-  const loadCheckpoints = useCallback(async () => {
-    try {
-      const result = await getProcedureCheckpoints(concernId, procedureKey)
-      setCheckpoints(result?.checkpoints || [])
-    } catch (error) {
-      if (error?.code !== 'P0002') showToast(errorMessage(error, 'Unable to load procedure checkpoints.'), 'error')
-      setCheckpoints([])
-    }
-  }, [concernId, procedureKey, showToast])
-
-  useEffect(() => { loadGovernance() }, [loadGovernance])
-  useEffect(() => { loadCheckpoints() }, [loadCheckpoints])
-
-  const grantAccess = async () => {
-    if (!selectedStaff || !reason.trim()) return
-    try {
-      await grantCaseAccess(concernId, {
-        userId: selectedStaff.id,
-        scopes: selectedStaff.allowedScopes,
-        confidentialityCeiling: selectedStaff.role === 'adviser' ? 'standard' : 'restricted',
-        reason: reason.trim(),
+  useEffect(() => {
+    let current = true
+    getProcedureCheckpoints(concernId, procedureKey)
+      .then(result => { if (current) setCheckpoints(result?.checkpoints || []) })
+      .catch(error => {
+        if (!current) return
+        if (error?.code !== 'P0002') showToast(errorMessage(error, 'Unable to load procedure checkpoints.'), 'error')
+        setCheckpoints([])
       })
-      setSelectedUserId('')
-      setReason('')
-      await loadGovernance()
-      showToast('Case access granted with the role-approved scope.', 'success')
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to grant access.'), 'error')
-    }
+    return () => { current = false }
+  }, [concernId, procedureKey, caseData, showToast])
+
+  const grantAccess = () => {
+    if (!selectedStaff || !reason.trim()) return
+    run(caseActions.grantCaseAccess({
+      userId: selectedStaff.id,
+      scopes: selectedStaff.allowedScopes,
+      confidentialityCeiling: selectedStaff.role === 'adviser' ? 'standard' : 'restricted',
+      reason: reason.trim(),
+    }), { success: 'Case access granted with the role-approved scope.', error: 'Unable to grant access.' })
+      .then(() => { setSelectedUserId(''); setReason('') }, () => {})
   }
 
-  const revokeAccess = async grantId => {
-    const values = await openDialog({ title: 'Revoke case access', submitLabel: 'Revoke', tone: 'danger', fields: [{ name: 'reason', label: 'Reason for revoking', type: 'textarea', required: true }] })
-    if (!values) return
-    const revocationReason = values.reason
-    try {
-      await revokeCaseAccess(concernId, grantId, revocationReason)
-      await loadGovernance()
-      showToast('Case access revoked.', 'success')
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to revoke access.'), 'error')
-    }
-  }
+  const revokeAccess = grantId => openDialog({
+    title: 'Revoke case access', submitLabel: 'Revoke', tone: 'danger',
+    fields: [{ name: 'reason', label: 'Reason for revoking', type: 'textarea', required: true }],
+    // The dialog shows a refused save itself and stays open.
+    onSubmit: values => run(caseActions.revokeCaseAccess(grantId, values.reason), { success: 'Case access revoked.', error: false }),
+  })
 
   const toggleCheckpoint = async checkpoint => {
-    const completed = !checkpoint.completed
-    let note = 'Checkpoint reopened for further action.'
-    if (completed) {
-      const values = await openDialog({ title: 'Complete checkpoint', submitLabel: 'Mark complete', fields: [{ name: 'note', label: 'Completion note', type: 'textarea', required: true }] })
-      if (!values) return
-      note = values.note
+    const save = (completed, note) => run(
+      caseActions.updateCheckpoint(procedureKey, checkpoint.template_id, { completed, note }),
+      { success: 'Procedure checkpoint updated.', error: completed ? false : 'Unable to update checkpoint.' },
+    )
+    if (checkpoint.completed) {
+      save(false, 'Checkpoint reopened for further action.').catch(() => {})
+      return
     }
-    try {
-      await updateProcedureCheckpoint(concernId, procedureKey, checkpoint.template_id, { completed, note })
-      await Promise.all([loadCheckpoints(), loadGovernance()])
-      onChanged?.()
-      showToast('Procedure checkpoint updated.', 'success')
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to update checkpoint.'), 'error')
-    }
+    await openDialog({
+      title: 'Complete checkpoint', submitLabel: 'Mark complete',
+      fields: [{ name: 'note', label: 'Completion note', type: 'textarea', required: true }],
+      onSubmit: values => save(true, values.note),
+    })
   }
 
   return (
@@ -152,7 +130,7 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
 
       <div className="mt-5">
         <label className="text-xs font-bold uppercase tracking-wide text-indigo-900">Procedure workspace</label>
-        <select value={procedureKey} onChange={event => setProcedureKey(event.target.value)} className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm md:w-auto">
+        <select value={procedureKey} onChange={event => setChosenProcedureKey(event.target.value)} className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm md:w-auto">
           {PROCEDURES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <div className="mt-2 space-y-2">

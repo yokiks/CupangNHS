@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
-import { errorMessage } from '../../lib/supabase'
-import { getClassifications, listSpecialClassifications, saveClassifications } from '../../lib/caseWork'
+import { getClassifications, listSpecialClassifications } from '../../lib/caseWork'
+import { caseActions } from '../../lib/caseWorkspace'
+import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 
-const SpecialClassificationSection = ({ concernId, onChanged }) => {
+const SpecialClassificationSection = () => {
   const { showToast } = useToast()
+  const { concernId, run, busy } = useCase()
   const [catalog, setCatalog] = useState([])
   const [selections, setSelections] = useState({})
-  const [saving, setSaving] = useState(false)
+  const saving = busy === 'save-classifications'
 
+  // Loaded once per case: later reloads leave the counselor's selections alone.
   useEffect(() => {
     Promise.all([
       listSpecialClassifications(),
@@ -32,14 +35,9 @@ const SpecialClassificationSection = ({ concernId, onChanged }) => {
       showToast('Record a reason for every selected classification.', 'error')
       return
     }
-    setSaving(true)
-    try {
-      await saveClassifications(concernId, classifications)
-      showToast('Special classifications saved.', 'success')
-      onChanged?.()
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to save classifications.'), 'error')
-    } finally { setSaving(false) }
+    // Classifications feed the procedure suggestions, which reload after this.
+    run(caseActions.saveClassifications(classifications), { success: 'Special classifications saved.', error: 'Unable to save classifications.' })
+      .catch(() => {})
   }
 
   return (

@@ -11,28 +11,11 @@ export const getMyAssignedCases = () => rpc('get_my_assigned_cases')
 export const getCaseWorkspace = concernId => rpc('get_case_workspace', { p_concern_id: concernId })
 
 export const getCaseGrants = concernId => rpc('get_case_grants', { p_concern_id: concernId })
-export const grantCaseAccess = (concernId, { userId, scopes, confidentialityCeiling, reason, expiresAt }) =>
-  rpc('grant_case_access', {
-    p_concern_id: concernId,
-    p_user_id: userId,
-    p_scopes: scopes,
-    p_reason: reason,
-    p_confidentiality_ceiling: confidentialityCeiling || null,
-    p_expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
-  })
-export const revokeCaseAccess = (concernId, grantId, reason) =>
-  rpc('revoke_case_access', { p_concern_id: concernId, p_grant_id: grantId, p_reason: reason })
+// Granting and revoking access, and updating checkpoints, are run() actions
+// in lib/caseWorkspace.
 
 export const getProcedureCheckpoints = (concernId, procedureKey) =>
   rpc('get_procedure_checkpoints', { p_concern_id: concernId, p_procedure_key: procedureKey })
-export const updateProcedureCheckpoint = (concernId, procedureKey, templateId, { completed, note }) =>
-  rpc('update_procedure_checkpoint', {
-    p_concern_id: concernId,
-    p_procedure_key: procedureKey,
-    p_template_id: templateId,
-    p_completed: completed === true,
-    p_note: note ?? null,
-  })
 
 export const getCaseAudit = concernId => rpc('get_case_audit', { p_concern_id: concernId })
 

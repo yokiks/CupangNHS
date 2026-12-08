@@ -142,3 +142,131 @@ export const unarchiveCase = (reason) => ({
   key: 'unarchive-case',
   perform: ({ rpc, concernId }) => rpc('unarchive_concern', { p_concern_id: concernId, p_reason: orNull(reason) }),
 })
+
+// ---------------------------------------------------------------------------
+// Case owner, classifications, procedures
+// ---------------------------------------------------------------------------
+export const assignCase = (assignedUserId, reason) => ({
+  key: 'assign-case',
+  perform: ({ rpc, concernId }) => rpc('create_assignment', {
+    p_concern_id: concernId, p_assigned_user_id: orNull(assignedUserId), p_reason: reason,
+  }),
+})
+
+// classifications: [{ key, reason }]. They feed the procedure suggestions.
+export const saveClassifications = (classifications) => ({
+  key: 'save-classifications',
+  procedures: true,
+  perform: ({ rpc, concernId }) => rpc('save_classifications', { p_concern_id: concernId, p_classifications: classifications }),
+})
+
+// decision: 'confirmed', 'completed' or 'removed'. The database refuses
+// "completed" while the procedure's required checkpoints are open.
+export const decideProcedure = (procedureKey, decision, reason) => ({
+  key: `procedure-${procedureKey}`,
+  procedures: true,
+  perform: ({ rpc, concernId }) => rpc('save_procedure_decision', {
+    p_concern_id: concernId, p_procedure_key: procedureKey, p_decision: decision, p_reason: orNull(reason),
+  }),
+})
+
+// ---------------------------------------------------------------------------
+// Specialized-staff access and procedure checkpoints
+// ---------------------------------------------------------------------------
+export const grantCaseAccess = ({ userId, scopes, confidentialityCeiling, reason, expiresAt }) => ({
+  key: 'grant-access',
+  perform: ({ rpc, concernId }) => rpc('grant_case_access', {
+    p_concern_id: concernId,
+    p_user_id: userId,
+    p_scopes: scopes,
+    p_reason: reason,
+    p_confidentiality_ceiling: confidentialityCeiling || null,
+    p_expires_at: isoOrNull(expiresAt),
+  }),
+})
+
+export const revokeCaseAccess = (grantId, reason) => ({
+  key: `revoke-access-${grantId}`,
+  perform: ({ rpc, concernId }) => rpc('revoke_case_access', { p_concern_id: concernId, p_grant_id: grantId, p_reason: reason }),
+})
+
+export const updateCheckpoint = (procedureKey, templateId, { completed, note }) => ({
+  key: `checkpoint-${templateId}`,
+  procedures: true,
+  perform: ({ rpc, concernId }) => rpc('update_procedure_checkpoint', {
+    p_concern_id: concernId,
+    p_procedure_key: procedureKey,
+    p_template_id: templateId,
+    p_completed: completed === true,
+    p_note: note ?? null,
+  }),
+})
+
+// ---------------------------------------------------------------------------
+// Interventions, referrals, coordination, the parent email
+// ---------------------------------------------------------------------------
+export const addIntervention = (form) => ({
+  key: 'add-intervention',
+  perform: ({ rpc, concernId }) => rpc('create_intervention', {
+    p_concern_id: concernId,
+    p_intervention_type: form.interventionType,
+    p_plan: form.plan,
+    p_responsible_user_id: orNull(form.responsibleUserId),
+    p_target_outcome: form.targetOutcome,
+    p_safeguards: orNull(form.safeguards),
+    p_status: form.status || 'planned',
+    p_outcome: orNull(form.outcome),
+  }),
+})
+
+export const updateIntervention = (interventionId, { status, outcome }) => ({
+  key: `intervention-${interventionId}`,
+  perform: ({ rpc, concernId }) => rpc('update_intervention', {
+    p_concern_id: concernId, p_intervention_id: interventionId, p_status: status, p_outcome: orNull(outcome),
+  }),
+})
+
+export const addReferral = (form) => ({
+  key: 'add-referral',
+  perform: ({ rpc, concernId }) => rpc('create_referral', {
+    p_concern_id: concernId,
+    p_destination_type: orNull(form.destinationType),
+    p_destination_name: form.destinationName,
+    p_urgency: orNull(form.urgency),
+    p_reason: form.reason,
+    p_information_disclosed: form.informationDisclosed,
+    p_authority_or_consent_note: form.authorityOrConsentNote,
+    p_next_action: orNull(form.nextAction),
+  }),
+})
+
+export const updateReferral = (referralId, { status, changeReason, outcome, nextAction }) => ({
+  key: `referral-${referralId}`,
+  perform: ({ rpc, concernId }) => rpc('update_referral', {
+    p_concern_id: concernId, p_referral_id: referralId, p_status: status,
+    p_change_reason: changeReason, p_outcome: orNull(outcome), p_next_action: orNull(nextAction),
+  }),
+})
+
+export const addCoordination = (form) => ({
+  key: 'add-coordination',
+  perform: ({ rpc, concernId }) => rpc('create_coordination', {
+    p_concern_id: concernId,
+    p_coordination_type: orNull(form.coordinationType),
+    p_person_contacted: form.personContacted,
+    p_contact_method: form.contactMethod,
+    p_reason: form.reason,
+    p_information_disclosed: form.informationDisclosed,
+    p_authority_or_consent_note: form.authorityOrConsentNote,
+    p_delivery_status: form.deliveryStatus || 'pending',
+    p_outcome: orNull(form.outcome),
+    p_agreed_action: orNull(form.agreedAction),
+  }),
+})
+
+// Emails the parents/guardians through the notify-parent Edge Function. Every
+// delivery attempt is recorded as coordination, even when it fails.
+export const emailParent = ({ reason, informationDisclosed, authorityOrConsentNote }) => ({
+  key: 'email-parent',
+  perform: ({ invoke, concernId }) => invoke('notify-parent', { concernId, reason, informationDisclosed, authorityOrConsentNote }),
+})

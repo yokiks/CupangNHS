@@ -41,7 +41,7 @@ const CounselorReviewPanel = ({ concernId, ...props }) => (
   </CaseProvider>
 )
 
-const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
+const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { concernId, caseData: data, nextStep, error: loadError, busy, run, reload } = useCase()
@@ -105,14 +105,6 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [loaded])
 
-  // Sections that don't save through run() yet report changes here; reloading
-  // the case keeps the next-step banner up to date.
-  const handleWorkflowChanged = () => {
-    reload().catch(() => {})
-    onChanged?.()
-  }
-
-
   const [adminNotes, setAdminNotes] = useState('')
   const [findings, setFindings] = useState('')
   const [recommendations, setRecommendations] = useState('')
@@ -146,7 +138,7 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
   const handleSave = () => run(
     caseActions.saveReport({ adminNotes, findings, recommendations, closingRemarks, followUpRequired }),
     { success: 'Report saved successfully!', error: 'Failed to save report. Please try again.' },
-  ).then(() => onChanged?.(), () => {})
+  ).catch(() => {})
 
   const handlePrintReport = () => {
     onPrint?.({
@@ -435,34 +427,19 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
           </>}
 
           {activeTab === 'assessment' && <>
-          <AssignmentSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <AssignmentSection />
 
           <AssessmentSection />
 
-          <SpecialClassificationSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <SpecialClassificationSection />
 
-          <ApplicableProceduresSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <ApplicableProceduresSection />
 
-          <CaseGovernanceSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <CaseGovernanceSection />
           </>}
 
           {activeTab === 'actions' && <>
-          <CaseActionWorkspace
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <CaseActionWorkspace />
           </>}
 
           {activeTab === 'messages' && <MessageThread concernId={concernId} isCounselor />}
