@@ -355,6 +355,7 @@ flowchart LR
   <p class="lbl text-slate-400">Top recommendation</p>
   <h2 class="font-serif text-3xl"><a href="#c2" class="underline decoration-emerald-400">2 · Account &amp; enrollment module</a></h2>
   <p class="text-slate-300">It is the one area the migration left with no module at all: direct table queries in 10 files, rules copied 3–4 times, and a visible bug. The seam is obvious (everything already hits Supabase tables or RPCs), it is testable against the PGlite harness <span class="font-mono">test:db</span> already uses, and it takes most of the weight out of Register, AuthContext and Dashboard. Case workspace (1) has more leverage but more design risk; do it second.</p>
+  <p class="text-slate-300 mt-2">Chosen and designed: see the <a class="underline" href="2026-12-08-account-enrollment-module.md">account &amp; enrollment module ADR</a>. Candidate 1 is designed too: see the <a class="underline" href="2026-12-08-case-workspace-module.md">case workspace module ADR</a>.</p>
 </section>
 
 </main>
