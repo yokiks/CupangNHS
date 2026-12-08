@@ -1,48 +1,44 @@
 import { useEffect, useState } from 'react'
-import { errorMessage } from '../../lib/supabase'
-import { completeFollowUp, createFollowUp, getCaseFollowUps, listAssignableUsers, updateFollowUp } from '../../lib/caseWork'
+import { getCaseFollowUps, listAssignableUsers } from '../../lib/caseWork'
+import { caseActions } from '../../lib/caseWorkspace'
+import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog, toLocalInputValue } from '../FormDialog'
 
 const emptyForm = { assignedOwnerId: '', dueAt: '', contactType: 'Guidance session', nextAction: '', studentVisible: false, studentNote: '' }
 const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 
-const FollowUpSection = ({ concernId, onChanged }) => {
+const FollowUpSection = () => {
   const { showToast } = useToast()
+  const { concernId, caseData, run, busy } = useCase()
   const [assignees, setAssignees] = useState([])
   const [followUps, setFollowUps] = useState([])
   const [form, setForm] = useState(emptyForm)
-  const [busy, setBusy] = useState(false)
   const openDialog = useFormDialog()
 
-  const load = async () => {
-    try {
-      const [users, records] = await Promise.all([
-        listAssignableUsers(), getCaseFollowUps(concernId),
-      ])
-      const availableAssignees = users.assignees || []
-      setAssignees(availableAssignees)
-      if (availableAssignees.length === 1) {
-        setForm(current => ({ ...current, assignedOwnerId: String(availableAssignees[0].id) }))
-      }
-      setFollowUps(records.followUps || [])
-    } catch { showToast('Unable to load follow-ups.', 'error') }
-  }
-  useEffect(() => { load() }, [concernId])
+  useEffect(() => {
+    listAssignableUsers()
+      .then(users => {
+        const availableAssignees = users.assignees || []
+        setAssignees(availableAssignees)
+        if (availableAssignees.length === 1) {
+          setForm(current => ({ ...current, assignedOwnerId: String(availableAssignees[0].id) }))
+        }
+      })
+      .catch(() => showToast('Unable to load follow-ups.', 'error'))
+  }, [concernId, showToast])
 
-  const refreshAll = async () => {
-    await load(); onChanged?.(); window.dispatchEvent(new CustomEvent('followups:refresh')); window.dispatchEvent(new CustomEvent('notifications:refresh'))
-  }
-  const schedule = async () => {
-    setBusy(true)
-    try {
-      await createFollowUp(concernId, form)
-      setForm(emptyForm); await refreshAll(); showToast('Follow-up scheduled.', 'success')
-    } catch (error) { showToast(errorMessage(error, 'Unable to schedule follow-up.'), 'error') }
-    finally { setBusy(false) }
-  }
+  // The follow-up list reloads whenever the case does (after every save).
+  useEffect(() => {
+    getCaseFollowUps(concernId)
+      .then(records => setFollowUps(records.followUps || []))
+      .catch(() => showToast('Unable to load follow-ups.', 'error'))
+  }, [concernId, caseData, showToast])
+
+  const schedule = () => run(caseActions.scheduleFollowUp(form), { success: 'Follow-up scheduled.', error: 'Unable to schedule follow-up.' })
+    .then(() => setForm(current => ({ ...emptyForm, assignedOwnerId: assignees.length === 1 ? current.assignedOwnerId : '' })), () => {})
   const complete = async item => {
-    const done = await openDialog({
+    await openDialog({
       title: 'Complete follow-up',
       description: `${item.contactType || 'Follow-up'} · ${item.dueAt ? new Date(item.dueAt).toLocaleString() : 'unscheduled'}`,
       submitLabel: 'Record outcome',
@@ -52,13 +48,12 @@ const FollowUpSection = ({ concernId, onChanged }) => {
         { name: 'nextAction', label: 'Next action or disposition', type: 'textarea', required: true },
         { name: 'nextFollowUpAt', label: 'Schedule the next follow-up', type: 'datetime-local', help: 'Leave blank if no further follow-up is needed.' },
       ],
-      onSubmit: values => completeFollowUp(concernId, item.id, {
+      // The dialog shows a refused save itself and stays open.
+      onSubmit: values => run(caseActions.completeFollowUp(item.id, {
         progressOutcome: values.progressOutcome, remainingRisk: values.remainingRisk, nextAction: values.nextAction,
         nextFollowUpAt: values.nextFollowUpAt || null,
-      }),
+      }), { success: 'Follow-up completed and outcome recorded.', error: false }),
     })
-    if (!done) return
-    await refreshAll(); showToast('Follow-up completed and outcome recorded.', 'success')
   }
   const STATUS_COPY = {
     scheduled: { title: 'Reschedule follow-up', submit: 'Save new schedule', reason: 'Reason for the change' },
@@ -72,7 +67,7 @@ const FollowUpSection = ({ concernId, onChanged }) => {
       : []
     const rescheduleRequest = item.studentResponse === 'reschedule_requested' && item.studentResponseNote
       ? ` The student asked: "${item.studentResponseNote}"` : ''
-    const done = await openDialog({
+    await openDialog({
       title: copy.title,
       description: `${item.contactType || 'Follow-up'} · currently ${item.dueAt ? new Date(item.dueAt).toLocaleString() : 'unscheduled'}.${rescheduleRequest}`,
       submitLabel: copy.submit,
@@ -83,16 +78,14 @@ const FollowUpSection = ({ concernId, onChanged }) => {
         { name: 'reason', label: copy.reason, type: 'textarea', required: true },
         ...(status === 'scheduled' && item.studentVisible ? [{ name: 'studentNote', label: 'Appointment note for the student', type: 'textarea', required: true, defaultValue: item.studentNote || '' }] : []),
       ],
-      onSubmit: values => updateFollowUp(concernId, item.id, {
+      onSubmit: values => run(caseActions.updateFollowUp(item.id, {
         // User ids are UUIDs now, so no Number() here.
         assignedOwnerId: values.assignedOwnerId || item.assignedOwnerId || assignees[0]?.id,
         dueAt: values.dueAt || item.dueAt, status, reason: values.reason,
         contactType: item.contactType || 'Guidance session', nextAction: item.nextAction || 'Review follow-up requirement.',
         studentVisible: item.studentVisible, studentNote: values.studentNote || item.studentNote,
-      }),
+      }), { success: 'Follow-up updated.', error: false }),
     })
-    if (!done) return
-    await refreshAll(); showToast('Follow-up updated.', 'success')
   }
 
   return <section className="rounded-xl border border-cyan-200 bg-cyan-50/40 p-4">
@@ -106,7 +99,7 @@ const FollowUpSection = ({ concernId, onChanged }) => {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.studentVisible} onChange={e => setForm({ ...form, studentVisible: e.target.checked })} /> Share approved appointment details with the student</label>
       {form.studentVisible && <input value={form.studentNote} onChange={e => setForm({ ...form, studentNote: e.target.value })} placeholder="Student-safe appointment note" className="rounded-lg border px-3 py-2 text-sm" />}
     </div>
-    <button disabled={busy || !form.assignedOwnerId || !form.dueAt || !form.contactType.trim() || !form.nextAction.trim() || (form.studentVisible && !form.studentNote.trim())} onClick={schedule} className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Schedule follow-up</button>
+    <button disabled={busy === 'schedule-follow-up' || !form.assignedOwnerId || !form.dueAt || !form.contactType.trim() || !form.nextAction.trim() || (form.studentVisible && !form.studentNote.trim())} onClick={schedule} className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Schedule follow-up</button>
     <div className="mt-4 space-y-2">{followUps.map(item => <article key={item.id} className={`rounded-lg border p-3 text-sm ${item.dueState === 'overdue' ? 'border-red-300 bg-red-50' : item.legacyRequirement ? 'border-amber-300 bg-amber-50' : 'bg-white'}`}>
       <div className="flex flex-wrap justify-between gap-2"><strong>{item.contactType || 'Unscheduled legacy requirement'}</strong><span className="font-bold">{label(item.dueState)}</span></div>
       <p className="text-xs text-gray-600">Owner: {item.assignedOwnerName || 'Needs assignment'} · Due: {item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Needs scheduling'}</p>
@@ -116,7 +109,7 @@ const FollowUpSection = ({ concernId, onChanged }) => {
       {item.nextAction && <p className="mt-1"><b>Next action:</b> {item.nextAction}</p>}
       {item.progressOutcome && <p className="mt-1"><b>Outcome:</b> {item.progressOutcome}</p>}
       {item.remainingRisk && <p className="mt-1"><b>Remaining risk:</b> {item.remainingRisk}</p>}
-      {['scheduled', 'due'].includes(item.status) && <div className="mt-2 flex flex-wrap gap-2"><button disabled={busy} onClick={() => complete(item)} className="rounded border px-2 py-1 text-xs">Complete</button><button disabled={busy} onClick={() => change(item)} className="rounded border px-2 py-1 text-xs">Reschedule</button><button disabled={busy} onClick={() => change(item, 'cancelled')} className="rounded border px-2 py-1 text-xs">Cancel</button><button disabled={busy} onClick={() => change(item, 'missed')} className="rounded border px-2 py-1 text-xs">Mark missed</button></div>}
+      {['scheduled', 'due'].includes(item.status) && <div className="mt-2 flex flex-wrap gap-2"><button disabled={busy === `follow-up-${item.id}`} onClick={() => complete(item)} className="rounded border px-2 py-1 text-xs">Complete</button><button disabled={busy === `follow-up-${item.id}`} onClick={() => change(item)} className="rounded border px-2 py-1 text-xs">Reschedule</button><button disabled={busy === `follow-up-${item.id}`} onClick={() => change(item, 'cancelled')} className="rounded border px-2 py-1 text-xs">Cancel</button><button disabled={busy === `follow-up-${item.id}`} onClick={() => change(item, 'missed')} className="rounded border px-2 py-1 text-xs">Mark missed</button></div>}
     </article>)}</div>
   </section>
 }

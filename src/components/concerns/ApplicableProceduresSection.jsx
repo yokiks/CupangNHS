@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { errorMessage } from '../../lib/supabase'
 import { getProcedures, saveProcedureDecision } from '../../lib/caseWork'
+import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 
-const ApplicableProceduresSection = ({ concernId, refreshKey, onChanged }) => {
+const ApplicableProceduresSection = ({ concernId, onChanged }) => {
+  // Reload the procedures whenever the case reloads (after any save).
+  const { caseData } = useCase()
   const { showToast } = useToast()
   const [workspace, setWorkspace] = useState({ procedures: [], availableProcedures: [] })
   const [reasons, setReasons] = useState({})
@@ -15,7 +18,7 @@ const ApplicableProceduresSection = ({ concernId, refreshKey, onChanged }) => {
     .then(data => setWorkspace(data))
     .catch(() => showToast('Unable to load applicable procedures.', 'error'))
 
-  useEffect(() => { load() }, [concernId, refreshKey])
+  useEffect(() => { load() }, [concernId, caseData])
 
   const decide = async (procedureKey, decision, reason = '') => {
     const currentProcedure = workspace.procedures.find(item => item.key === procedureKey)

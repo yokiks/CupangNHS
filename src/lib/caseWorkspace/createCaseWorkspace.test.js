@@ -110,6 +110,20 @@ describe('run', () => {
     expect(toast).toHaveBeenCalledWith('Failed to save report.', 'error')
   })
 
+  it('works out the success toast from the result when asked', async () => {
+    const { workspace, toast } = setup()
+    await workspace.run({ key: 'x', perform: async () => ({ eligible: false }) }, {
+      success: (result) => (result.eligible ? 'Ready.' : { message: 'Blockers found.', type: 'info' }),
+    })
+    expect(toast).toHaveBeenCalledWith('Blockers found.', 'info')
+  })
+
+  it('leaves the error toast to the caller when error is false', async () => {
+    const { workspace, toast } = setup()
+    await expect(workspace.run({ key: 'x', perform: () => Promise.reject(new Error('Reason is required.')) }, { error: false })).rejects.toThrow()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
   it('keeps a closure review result and clears it on the next run', async () => {
     const { workspace } = setup()
     const review = { eligible: false, blockers: ['Open follow-up'] }

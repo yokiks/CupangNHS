@@ -67,8 +67,11 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
   //              notifications:refresh)
   //   closureReview  true when the result is a closure review to keep
   // }
-  // options: { success, error } toast messages. success is shown after the
-  // save; error is the fallback when the failure has no message of its own.
+  // options: { success, error } toasts.
+  //   success  shown after the save: a message, or (result) => message or
+  //            { message, type } when it depends on the result
+  //   error    the fallback when the failure has no message of its own, or
+  //            false when the caller shows the error itself (a form dialog)
   // Returns the action's result and rethrows on failure, so a section can
   // keep its dialog open.
   const run = async (action, { success, error: errorMessage } = {}) => {
@@ -77,7 +80,7 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     try {
       result = await action.perform({ rpc, concernId })
     } catch (error) {
-      toast(error?.message || errorMessage || 'Unable to save. Please try again.', 'error')
+      if (errorMessage !== false) toast(error?.message || errorMessage || 'Unable to save. Please try again.', 'error')
       done(action.key)
       throw error
     }
@@ -89,7 +92,8 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     }
     if (action.closureReview) setState({ closureReview: result })
     for (const name of action.events || DEFAULT_EVENTS) emit(name)
-    if (success) toast(success, 'success')
+    const shown = typeof success === 'function' ? success(result) : success
+    if (shown) toast(shown.message ?? shown, shown.type ?? 'success')
     done(action.key)
     return result
   }
