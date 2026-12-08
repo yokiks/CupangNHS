@@ -22,6 +22,13 @@ export const ACCOUNT_STATUS_LABELS = {
 
 export const accountStatusLabel = (status) => ACCOUNT_STATUS_LABELS[status] || status || ''
 
+// First number in a grade label: '8', 'Grade 8' and 'Grade 8 - Rizal' all
+// give 8; null when there is none. Same as _grade_number() in the database.
+export const gradeNumber = (grade) => {
+  const match = String(grade ?? '').match(/\d{1,2}/)
+  return match ? Number.parseInt(match[0], 10) : null
+}
+
 export const formatGradeSection = (gradeLevel, section) => {
   if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
   if (gradeLevel) return `Grade ${gradeLevel}`

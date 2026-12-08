@@ -1,88 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase, rpc, errorMessage } from '../../lib/supabase'
+import { accounts, formatGradeSection } from '../../lib/accounts'
 import { openStoredFile } from '../../lib/storage'
-import { loadRosterByLrn } from './rosterLookup'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
 
 const PAGE_SIZE = 6
-
-const formatGradeSection = (gradeLevel, section) => {
-  if (!gradeLevel && !section) return 'N/A'
-  if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
-  if (gradeLevel) return `Grade ${gradeLevel}`
-  return section
-}
-
-// Same rules as getExpectedNextGrade / mapRequestRow in revalidationController.js.
-const gradeNumber = (grade) => {
-  const match = String(grade || '').match(/\d{1,2}/)
-  return match ? Number.parseInt(match[0], 10) : null
-}
-const expectedNextGrade = (grade) => {
-  const number = gradeNumber(grade)
-  return number >= 7 && number < 10 ? String(number + 1) : null
-}
-const reviewTypeFor = (previousGrade, submittedGrade) => {
-  const expected = gradeNumber(expectedNextGrade(previousGrade))
-  if (!expected) return 'guidance_manual'
-  return gradeNumber(submittedGrade) > expected ? 'catch_up' : 'standard'
-}
-
-const loadPendingRequests = async () => {
-  const { data, error } = await supabase
-    .from('revalidation_requests')
-    .select('id, user_id, school_year_id, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, submitted_at, school_year:school_years(id, label), student:profiles!user_id(id, first_name, last_name, username, lrn, email, role, account_status)')
-    .eq('status', 'pending_review')
-    .order('submitted_at', { ascending: false })
-  if (error) throw error
-  const rows = data.filter((row) => row.student?.role === 'student' && row.student?.account_status === 'pending_revalidation')
-  const roster = await loadRosterByLrn(rows.map((row) => row.student.lrn))
-  return rows.map((row) => {
-    const previous = roster[row.student.lrn] || {}
-    return {
-      id: row.id,
-      submittedAt: row.submitted_at,
-      schoolYear: row.school_year ? { id: row.school_year.id, label: row.school_year.label } : null,
-      student: {
-        id: row.student.id,
-        firstName: row.student.first_name,
-        lastName: row.student.last_name,
-        username: row.student.username,
-        lrn: row.student.lrn,
-        email: row.student.email,
-      },
-      previousGradeLevel: previous.grade_level || null,
-      previousSection: previous.section || null,
-      newGradeLevel: row.grade_level,
-      newSection: row.section,
-      expectedNextGrade: expectedNextGrade(previous.grade_level),
-      reviewType: reviewTypeFor(previous.grade_level, row.grade_level),
-      schoolIdProofName: row.school_id_proof_original_name,
-      schoolIdProofPath: row.school_id_proof_stored_name,
-    }
-  })
-}
-
-const loadAwaitingStudents = async () => {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, first_name, last_name, username, lrn, rejection_reason')
-    .eq('role', 'student')
-    .eq('account_status', 'pending_revalidation')
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return data.map((row) => ({
-    id: row.id,
-    firstName: row.first_name,
-    lastName: row.last_name,
-    username: row.username,
-    lrn: row.lrn,
-    rejectionReason: row.rejection_reason,
-  }))
-}
 
 const RevalidationReview = ({ refreshKey, onReviewed }) => {
   const [requests, setRequests] = useState([])
@@ -100,8 +24,8 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
     setLoadWarning('')
     try {
       const [requestsResult, studentsResult] = await Promise.allSettled([
-        loadPendingRequests(),
-        loadAwaitingStudents(),
+        accounts.listRevalidationRequests(),
+        accounts.listStudentAccounts({ status: 'pending_revalidation' }),
       ])
 
       if (requestsResult.status === 'fulfilled') {
@@ -134,15 +58,15 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   }, [refreshKey])
 
   // key identifies the button that shows a busy label while this runs.
-  const executeAction = async (key, fn, params) => {
+  const review = async (key, id, decision) => {
     setActionLoading(key)
     try {
-      await rpc(fn, params)
+      await accounts.reviewRevalidation(id, decision)
       showToast('Action completed successfully.', 'success')
       fetchRequests()
       onReviewed?.()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to complete action.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoading(null)
     }
@@ -151,7 +75,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   const handleApprove = async (id) => {
     const confirmed = await openDialog({ title: 'Approve revalidation?', description: 'The student will be active for the current school year.', submitLabel: 'Approve' })
     if (!confirmed) return
-    executeAction(`approve-${id}`, 'approve_revalidation', { p_request_id: id })
+    review(`approve-${id}`, id, { type: 'approve' })
   }
 
   const handleReject = async (id) => {
@@ -162,7 +86,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
       fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', help: 'Shared with the student so they know what to resubmit.' }],
     })
     if (!values) return
-    executeAction(`reject-${id}`, 'reject_revalidation', { p_request_id: id, p_reason: values.reason || null })
+    review(`reject-${id}`, id, { type: 'reject', reason: values.reason })
   }
 
   const pagedRequests = useMemo(() => {

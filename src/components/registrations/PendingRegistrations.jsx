@@ -1,23 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { supabase, rpc, errorMessage } from '../../lib/supabase'
+import { accounts, accountStatusLabel, formatGradeSection } from '../../lib/accounts'
 import { openStoredFile } from '../../lib/storage'
-import { loadRosterByLrn } from './rosterLookup'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
 
-const STATUS_LABELS = {
-  pending_approval: 'Pending Approval',
-}
-
 const PAGE_SIZE = 6
-
-const formatGradeSection = (gradeLevel, section) => {
-  if (!gradeLevel && !section) return 'N/A'
-  if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
-  if (gradeLevel) return `Grade ${gradeLevel}`
-  return section
-}
 
 const PendingRegistrations = ({ refreshKey }) => {
   const [registrations, setRegistrations] = useState([])
@@ -30,35 +18,9 @@ const PendingRegistrations = ({ refreshKey }) => {
   const fetchRegistrations = async () => {
     setLoading(true)
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name, username, lrn, email, parent_name, parent_email, parent_contact, account_status, rejection_reason, school_id_proof_original_name, school_id_proof_stored_name, created_at, updated_at')
-        .eq('role', 'student')
-        .eq('account_status', 'pending_approval')
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      const roster = await loadRosterByLrn(data.map((row) => row.lrn))
-      setRegistrations(data.map((row) => ({
-        id: row.id,
-        firstName: row.first_name,
-        lastName: row.last_name,
-        username: row.username,
-        lrn: row.lrn,
-        email: row.email,
-        parentName: row.parent_name,
-        parentEmail: row.parent_email,
-        parentContact: row.parent_contact,
-        gradeLevel: roster[row.lrn]?.grade_level || null,
-        section: roster[row.lrn]?.section || null,
-        accountStatus: row.account_status,
-        rejectionReason: row.rejection_reason,
-        schoolIdProofName: row.school_id_proof_original_name,
-        schoolIdProofPath: row.school_id_proof_stored_name,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      })))
+      setRegistrations(await accounts.listPendingRegistrations())
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to load registrations. Please try again.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setLoading(false)
     }
@@ -70,20 +32,20 @@ const PendingRegistrations = ({ refreshKey }) => {
   }, [refreshKey])
 
   // key identifies the button that shows a busy label while this runs.
-  const executeAction = async (key, fn, params) => {
+  const review = async (key, id, decision) => {
     setActionLoading(key)
     try {
-      await rpc(fn, params)
+      await accounts.reviewRegistration(id, decision)
       showToast('Action completed successfully.', 'success')
       fetchRegistrations()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to complete action.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoading(null)
     }
   }
 
-  const handleApprove = (id) => executeAction(`approve-${id}`, 'approve_registration', { p_student_id: id })
+  const handleApprove = (id) => review(`approve-${id}`, id, { type: 'approve' })
 
   const handleReject = async (id) => {
     const values = await openDialog({
@@ -94,7 +56,7 @@ const PendingRegistrations = ({ refreshKey }) => {
       fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', required: true, help: 'Shared with the student so they know what to fix.' }],
     })
     if (!values) return
-    executeAction(`reject-${id}`, 'reject_registration', { p_student_id: id, p_reason: values.reason })
+    review(`reject-${id}`, id, { type: 'reject', reason: values.reason })
   }
 
   const pagedRegistrations = useMemo(() => {
@@ -135,7 +97,7 @@ const PendingRegistrations = ({ refreshKey }) => {
                     </p>
                     <p className="text-sm text-gray-500">Parent: {registration.parentName || 'N/A'}</p>
                     <p className="text-sm text-gray-500">Parent Email: {registration.parentEmail || 'N/A'}</p>
-                    <p className="text-sm text-gray-500">Status: <span className="font-semibold">{STATUS_LABELS[registration.accountStatus] || registration.accountStatus}</span></p>
+                    <p className="text-sm text-gray-500">Status: <span className="font-semibold">{accountStatusLabel(registration.accountStatus)}</span></p>
                     {registration.rejectionReason && (
                       <p className="mt-2 text-sm text-red-600">Rejected reason: {registration.rejectionReason}</p>
                     )}

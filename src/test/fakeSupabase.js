@@ -37,6 +37,13 @@ const query = (rows, { onUpdate } = {}) => {
     update: (values) => { changes = values; return builder },
     eq: (column, value) => { filters.push((row) => row[column] === value); return builder },
     in: (column, values) => { filters.push((row) => values.includes(row[column])); return builder },
+    // Only the form the lib modules use: not(column, 'in', '(a,b)').
+    not: (column, operator, list) => {
+      if (operator !== 'in') throw new Error(`fakeSupabase: not(${operator}) is not supported`)
+      const values = list.replace(/^\(|\)$/g, '').split(',')
+      filters.push((row) => !values.includes(row[column]))
+      return builder
+    },
     order: (column, { ascending = true } = {}) => { orders.push({ column, ascending }); return builder },
     limit: (count) => { max = count; return builder },
     // Reads hand out copies, like rows parsed from a real response.

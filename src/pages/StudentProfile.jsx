@@ -1,14 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { rpc, errorMessage } from '../lib/supabase'
-import { signedUrl } from '../lib/storage'
+import { accounts, accountStatusLabel, gradeNumber } from '../lib/accounts'
 import StudentConcernDetail from '../components/concerns/StudentConcernDetail'
 import EnrollmentValidationHistory from '../components/registrations/EnrollmentValidationHistory'
 import { useToast } from '../context/ToastContext'
 import { useFormDialog } from '../components/FormDialog'
 import { STAGE_COLORS, STAGE_LABELS, displayStage, stageLabel } from '../utils/caseStages'
 
-// Account statuses (profiles.account_status), labelled as in StudentAccountManager.
+// Badge colours for profiles.account_status; the labels come from lib/accounts.
 const ACCOUNT_STATUS_COLORS = {
   active: 'bg-green-100 text-green-800',
   pending_approval: 'bg-gray-100 text-gray-800',
@@ -18,17 +17,6 @@ const ACCOUNT_STATUS_COLORS = {
   transferred: 'bg-purple-100 text-purple-800',
   rejected: 'bg-red-100 text-red-800',
   deleted: 'bg-red-100 text-red-800',
-}
-
-const ACCOUNT_STATUS_LABELS = {
-  active: 'Active',
-  pending_approval: 'Pending Approval',
-  pending_revalidation: 'For Revalidation',
-  inactive: 'Inactive',
-  graduated: 'Graduated',
-  transferred: 'Transferred',
-  rejected: 'Rejected Registration',
-  deleted: 'Archived',
 }
 
 const StudentProfile = () => {
@@ -47,13 +35,8 @@ const StudentProfile = () => {
 
   const fetchProfile = () => {
     setLoading(true)
-    return rpc('get_student_profile', { p_student_id: id })
-      .then(async profile => {
-        // The photo is in the private profile-photos bucket: show it through a signed link.
-        const { profilePhotoPath, ...student } = profile.student
-        const profilePhotoUrl = await signedUrl('profile-photos', profilePhotoPath)
-        setData({ ...profile, student: { ...student, profilePhotoUrl } })
-      })
+    return accounts.getStudentProfile(id)
+      .then(setData)
       .catch(err => {
         console.error('Failed to load student profile:', err)
         alert('Failed to load student profile.')
@@ -72,11 +55,11 @@ const StudentProfile = () => {
 
     setActionLoading('allow-revalidation')
     try {
-      await rpc('allow_revalidation_submission', { p_student_id: id })
+      await accounts.allowRevalidation(id)
       showToast('Student can now proceed with enrollment revalidation.', 'success')
       fetchProfile()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to enable revalidation submission.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoading(null)
     }
@@ -88,11 +71,11 @@ const StudentProfile = () => {
 
     setActionLoading('mark-graduated')
     try {
-      await rpc('mark_student_graduated', { p_student_id: id })
+      await accounts.markGraduated(id)
       showToast('Student account marked as graduated.', 'success')
       fetchProfile()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to mark student as graduated.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoading(null)
     }
@@ -112,8 +95,7 @@ const StudentProfile = () => {
   if (!data) return null
 
   const { student, stats, reportedConcerns, involvedConcerns } = data
-  const gradeNumber = Number(String(student.gradeLevel || '').match(/\d{1,2}/)?.[0] || 0)
-  const isGrade10PendingRevalidation = student.accountStatus === 'pending_revalidation' && gradeNumber >= 10
+  const isGrade10PendingRevalidation = student.accountStatus === 'pending_revalidation' && (gradeNumber(student.gradeLevel) || 0) >= 10
 
   const activeConcerns = tab === 'reported' ? reportedConcerns : involvedConcerns
   const filtered = activeConcerns.filter(c => {
@@ -162,7 +144,7 @@ const StudentProfile = () => {
                 )}
                 {student.email && <span>Email: <span className="font-medium text-gray-700">{student.email}</span></span>}
                 {student.accountStatus && (
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${ACCOUNT_STATUS_COLORS[student.accountStatus] || 'bg-gray-100 text-gray-800'}`}>{ACCOUNT_STATUS_LABELS[student.accountStatus] || student.accountStatus}</span>
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${ACCOUNT_STATUS_COLORS[student.accountStatus] || 'bg-gray-100 text-gray-800'}`}>{accountStatusLabel(student.accountStatus)}</span>
                 )}
               </div>
               {(student.parentName || student.parentEmail) && (

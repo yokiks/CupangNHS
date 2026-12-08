@@ -199,6 +199,15 @@ expect("wrong grade is refused", await as("reg", submit("8")), "ERROR: Based on 
 expect("revalidation proof must be own upload", await as("reg", `select public.submit_revalidation('9', 'Mabini', '${U.student}/x.png', 'x.png', 'image/png', 10)`), "ERROR: The school ID must be uploaded to your own folder.");
 expect("student submits revalidation", (await as("reg", submit("9")))[0].submit_revalidation.request.reviewType, "standard");
 expect("only one pending request", await as("reg", submit("9")), "ERROR: You already have a pending revalidation request.");
+const pick = (list, keys) => (Array.isArray(list) ? list.map((r) => Object.fromEntries(keys.map((k) => [k, r[k]]))) : list);
+const listRequests = async (who) => { const rows = await as(who, "select public.list_revalidation_requests() as r"); return Array.isArray(rows) ? rows[0].r : rows; };
+const REQ_KEYS = ["id", "previousGradeLevel", "previousSection", "newGradeLevel", "newSection", "expectedNextGrade", "missedCycleCount", "reviewType"];
+expect("counselor lists the pending request with the database review type", pick(await listRequests("counselor"), REQ_KEYS),
+  [{ id: 1, previousGradeLevel: "8", previousSection: "Rizal", newGradeLevel: "9", newSection: "Mabini", expectedNextGrade: "9", missedCycleCount: 1, reviewType: "standard" }]);
+expect("listed request carries the student and proof", (({ student, schoolYear, schoolIdProofPath }) => ({ student: student.username, schoolYear: schoolYear.label, schoolIdProofPath }))((await listRequests("counselor"))[0]), { student: "rica", schoolYear: "2026-2027", schoolIdProofPath: `${U.reg}/reval.pdf` });
+expect("student cannot list revalidation requests", await listRequests("reg"), "ERROR: You do not have permission to review student accounts.");
+expect("adviser cannot list revalidation requests", await listRequests("adviser"), "ERROR: You do not have permission to review student accounts.");
+expect("anon cannot list revalidation requests", await asAnon("select public.list_revalidation_requests()"), "ERROR: permission denied for function list_revalidation_requests");
 expect("student cannot review own request", await as("reg", "select public.approve_revalidation(1)"), "ERROR: You do not have permission to review student accounts.");
 expect("student cannot insert requests directly", await as("reg", `insert into public.revalidation_requests (user_id, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, school_id_proof_mime, school_id_proof_size) values (auth.uid(), '9', 'x', 'a', 'b', 'c', 1)`), "ERROR: permission denied for table revalidation_requests");
 expect("student's refused review writes no audit row", (await audits("revalidation_approved")).length + (await audits("revalidation_rejected")).length, 0);
@@ -225,6 +234,7 @@ expect("counselor unlocks submission", one(await as("counselor", `select public.
 expect("unlock audited", await audits("revalidation_submission_allowed"), [{ actor: U.counselor, type: "student_account", id: U.student, meta: { studentId: U.student } }]);
 expect("unlocked: manual review from Grade 7 to 10", (({ manualGuidanceReview, minSelectableGrade, maxSelectableGrade, canSubmit }) => ({ manualGuidanceReview, minSelectableGrade, maxSelectableGrade, canSubmit }))((await as("student", "select public.get_revalidation_summary() as s"))[0].s), { manualGuidanceReview: true, minSelectableGrade: "7", maxSelectableGrade: "10", canSubmit: true });
 expect("unlocked student submits", (await as("student", `select public.submit_revalidation('10', 'Rizal', '${U.student}/x.png', 'x.png', 'image/png', 1000)`))[0].submit_revalidation.request.reviewType, "guidance_manual");
+expect("manual request listed as guidance_manual", pick(await listRequests("counselor"), ["newGradeLevel", "expectedNextGrade", "reviewType"]), [{ newGradeLevel: "10", expectedNextGrade: null, reviewType: "guidance_manual" }]);
 expect("counselor approves manual revalidation", one(await as("counselor", "select public.approve_revalidation(3)")).message, "Revalidation request approved.");
 expect("second revalidation approval adds a second row", (await audits("revalidation_approved")).map((r) => r.id), ["2", "3"]);
 expect("unlock flag cleared", (await db.query(`select account_status, revalidation_submission_unlocked as u from public.profiles where id='${U.student}'`)).rows[0], { account_status: "active", u: false });
@@ -236,6 +246,40 @@ expect("archived account restores to inactive", one(await as("counselor", `selec
 expect("archive and restore audited, refused restore not", (await audits("student_status_changed")).map((r) => [r.meta.fromStatus, r.meta.toStatus, r.meta.hasReason]), [["active", "pending_revalidation", false], ["rejected", "deleted", true], ["deleted", "inactive", false]]);
 expect("audit metadata never holds reason text", n((await db.query("select id from public.audit_events where safe_metadata::text ~* 'blurry|duplicate|reason\"\s*:\s*\"'")).rows), 0);
 expect("audit rows in all", await auditTotal(), 10);
+
+// Catch-up: last approved in Grade 8 two school years ago, so 2 missed cycles
+// and Grade 9 or 10 may be chosen. Cleaned up afterwards so later slices see
+// the same students as before.
+U.catchUp = "99999999-9999-9999-9999-999999999999";
+await signUp(U.catchUp, "kim@gmail.com", regMeta("kim", "109323000009", { first_name: "Kim" }));
+await db.exec(`
+  update public.profiles set account_status = 'pending_revalidation' where id = '${U.catchUp}';
+  insert into public.school_years (label, status) values ('2024-2025', 'archived');
+  insert into public.enrollment_validation_history (student_id, school_year_label, grade_level, section,
+      school_id_proof_original_name, school_id_proof_stored_name, school_id_proof_mime, school_id_proof_size, validated_at, approved_by_id)
+    values ('${U.catchUp}', '2024-2025', '8', 'Luna', 'old.png', '${U.catchUp}/old.png', 'image/png', 1000, now() - interval '2 years', '${U.counselor}');
+  insert into storage.objects (bucket_id, name) values ('school-id-proofs', '${U.catchUp}/proof.png');
+`);
+const catchUpSubmit = (grade) => `select public.submit_revalidation('${grade}', 'Luna', '${U.catchUp}/proof.png', 'proof.png', 'image/png', 1000) as r`;
+expect("catch-up submission to Grade 10", (await as("catchUp", catchUpSubmit("10")))[0]?.r?.request?.reviewType, "catch_up");
+expect("listed catch-up request matches submit_revalidation", pick(await listRequests("counselor"), REQ_KEYS.slice(1)),
+  [{ previousGradeLevel: "8", previousSection: "Luna", newGradeLevel: "10", newSection: "Luna", expectedNextGrade: "9", missedCycleCount: 2, reviewType: "catch_up" }]);
+await db.exec(`delete from public.revalidation_requests where user_id = '${U.catchUp}'`);
+expect("catch-up student choosing the expected grade is standard", [(await as("catchUp", catchUpSubmit("9")))[0]?.r?.request?.reviewType, (await listRequests("counselor"))[0]?.reviewType], ["standard", "standard"]);
+expect("requests of students no longer awaiting revalidation are left out", await (async () => {
+  await db.exec(`update public.profiles set account_status = 'active' where id = '${U.catchUp}'`);
+  return listRequests("counselor");
+})(), []);
+await db.exec(`
+  delete from public.revalidation_requests where user_id = '${U.catchUp}';
+  delete from public.enrollment_validation_history where student_id = '${U.catchUp}';
+  delete from storage.objects where name like '${U.catchUp}/%';
+  delete from public.student_records where lrn = '109323000009';
+  delete from public.notifications where user_id = '${U.catchUp}';
+  delete from public.profiles where id = '${U.catchUp}';
+  delete from auth.users where id = '${U.catchUp}';
+  delete from public.school_years where label = '2024-2025';
+`);
 
 
 // ---------------------------------------------------------------------------

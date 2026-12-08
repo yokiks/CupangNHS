@@ -4,6 +4,7 @@ import {
   canUseSystem,
   formatGradeSection,
   formatProperName,
+  gradeNumber,
   normalizeRegistration,
   validateRegistration,
   validateRevalidation,
@@ -167,5 +168,11 @@ describe('validateRevalidation', () => {
   it('rejects a proof of the wrong type or size', () => {
     expect(validateRevalidation(form({ proof: { type: 'image/gif', size: 1 } })).proof).toMatch(/JPG, JPEG, PNG, or PDF/)
     expect(validateRevalidation(form({ proof: { type: 'image/png', size: 11 * 1024 * 1024 } })).proof).toMatch(/10 MB/)
+  })
+})
+
+describe('gradeNumber', () => {
+  it('reads the first number of a grade label', () => {
+    expect([gradeNumber('8'), gradeNumber('Grade 10 - Rizal'), gradeNumber(''), gradeNumber(null)]).toEqual([8, 10, null, null])
   })
 })
