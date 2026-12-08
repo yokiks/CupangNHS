@@ -4,13 +4,14 @@
 // createAccounts({ db, storage }) takes its dependencies so tests can pass
 // fakes; the app imports the ready-made instance from ./index.js.
 //   db       a Supabase client (from, rpc, auth)
-//   storage  { uploadSchoolIdProof(userId, file), signedUrl(bucket, path) }
+//   storage  { uploadSchoolIdProof(userId, file), uploadProfilePhoto(userId, blob),
+//              removeFile(bucket, path), signedUrl(bucket, path) }
 //
 // Functions throw an Error whose message can be shown to the user.
-import { normalizeRegistration, validateRegistration } from './rules'
+import { formatProperName, normalizeRegistration, validateRegistration, validateRevalidation } from './rules'
 
-// Thrown by register() when the form fails validation; fieldErrors is the
-// { field: message } map from validateRegistration().
+// Thrown by register() and submitRevalidation() when the form fails
+// validation; fieldErrors is the { field: message } map from the rules file.
 export class AccountValidationError extends Error {
   constructor(fieldErrors) {
     super('Please correct the highlighted fields before continuing.')
@@ -189,5 +190,97 @@ export const createAccounts = ({ db, storage }) => {
     }
   }
 
-  return { loadAccount, register }
+  // The signed-in user's id, or an error asking them to sign in again.
+  const currentUserId = async () => {
+    const { data } = await db.auth.getSession()
+    const id = data?.session?.user?.id
+    if (!id) throw new Error('Your session has ended. Please sign in again.')
+    return id
+  }
+
+  // What the signed-in student needs to revalidate: the previous enrollment,
+  // the active school year, the expected next grade and whether they may
+  // pick another grade (catch-up or a counselor-enabled manual review).
+  const getRevalidationStatus = async () => {
+    try {
+      return await rpc('get_revalidation_summary')
+    } catch (error) {
+      throw userError(error, 'Unable to load your enrollment summary.')
+    }
+  }
+
+  // form: { gradeLevel, section, proof }. Uploads the proof and files the
+  // request. Returns { request, message } from the database.
+  const submitRevalidation = async (form) => {
+    const fieldErrors = validateRevalidation(form)
+    if (Object.keys(fieldErrors).length) throw new AccountValidationError(fieldErrors)
+    try {
+      const userId = await currentUserId()
+      const proof = await storage.uploadSchoolIdProof(userId, form.proof)
+      const result = await rpc('submit_revalidation', {
+        p_grade_level: String(form.gradeLevel).trim(),
+        p_section: formatProperName(form.section),
+        p_path: proof.path,
+        p_original_name: proof.originalName,
+        p_mime: proof.mime,
+        p_size: proof.size,
+      })
+      return {
+        request: result?.request || null,
+        message: result?.message || 'Your revalidation request was submitted. Please wait for approval.',
+      }
+    } catch (error) {
+      throw userError(error, 'Unable to submit revalidation documents.')
+    }
+  }
+
+  const PHOTO_COLUMNS = ['profile_photo_original_name', 'profile_photo_stored_name', 'profile_photo_mime', 'profile_photo_size']
+
+  // Points the profile at a new photo (or none) and deletes the old file.
+  // Returns the reloaded Account.
+  const replaceProfilePhoto = async (userId, photo) => {
+    const { data: before } = await db.from('profiles').select('profile_photo_stored_name').eq('id', userId).maybeSingle()
+    const oldPath = before?.profile_photo_stored_name
+    const values = photo
+      ? { profile_photo_original_name: photo.originalName, profile_photo_stored_name: photo.path, profile_photo_mime: photo.mime, profile_photo_size: photo.size }
+      : Object.fromEntries(PHOTO_COLUMNS.map((column) => [column, null]))
+    const { error } = await db.from('profiles').update(values).eq('id', userId)
+    if (error) throw error
+    if (oldPath && oldPath !== photo?.path) {
+      // The profile no longer points at it; a leftover file only costs space.
+      await storage.removeFile('profile-photos', oldPath).catch(() => {})
+    }
+    return loadAccount(userId)
+  }
+
+  // file: the cropped photo as a JPEG blob. Returns the updated Account.
+  const setProfilePhoto = async (file) => {
+    if (!file) throw new Error('Choose a photo to upload.')
+    try {
+      const userId = await currentUserId()
+      const photo = await storage.uploadProfilePhoto(userId, file)
+      return await replaceProfilePhoto(userId, photo)
+    } catch (error) {
+      throw userError(error, 'Unable to upload profile photo.')
+    }
+  }
+
+  // Returns the updated Account.
+  const removeProfilePhoto = async () => {
+    try {
+      return await replaceProfilePhoto(await currentUserId(), null)
+    } catch (error) {
+      throw userError(error, 'Unable to remove profile photo.')
+    }
+  }
+
+  return {
+    loadAccount,
+    register,
+    getRevalidationStatus,
+    submitRevalidation,
+    validateRevalidation,
+    setProfilePhoto,
+    removeProfilePhoto,
+  }
 }

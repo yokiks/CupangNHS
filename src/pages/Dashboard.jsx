@@ -16,24 +16,8 @@ import StudentAccountManager from '../components/registrations/StudentAccountMan
 import { openPrintableReport, openOverallReport } from '../components/concerns/ConcernReport'
 import { generateConcernReport, updateConcernStatus } from '../lib/caseWork'
 import { recordCaseClientEvent } from '../lib/governance'
-import { supabase, errorMessage } from '../lib/supabase'
-import { uploadToOwnFolder } from '../lib/storage'
+import { accounts, accountStatusLabel, formatGradeSection } from '../lib/accounts'
 import SpecializedOperationsDashboard from '../components/concerns/SpecializedOperationsDashboard'
-
-const STATUS_LABELS = {
-  active: 'Active',
-  pending_revalidation: 'Pending Revalidation',
-  inactive: 'Inactive',
-  graduated: 'Graduated',
-  pending_approval: 'Pending Approval',
-  transferred: 'Transferred',
-}
-
-const formatGradeSection = (gradeLevel, section) => {
-  if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
-  if (gradeLevel) return `Grade ${gradeLevel}`
-  return section || 'N/A'
-}
 
 const StudentInfoItem = ({ icon: Icon, label, value }) => (
   <div className="flex items-start gap-2.5 border-t border-gray-100 py-2 first:border-t-0">
@@ -48,7 +32,7 @@ const StudentInfoItem = ({ icon: Icon, label, value }) => (
 )
 
 const Dashboard = () => {
-  const { user, refreshUser } = useAuth()
+  const { user, refreshUser, updateUser } = useAuth()
   const { showToast } = useToast()
   const openDialog = useFormDialog()
   const [showForm, setShowForm] = useState(false)
@@ -183,27 +167,12 @@ const Dashboard = () => {
       }
 
       // The crop above already makes a 512px JPEG, well under the size target.
-      const photo = await uploadToOwnFolder({
-        bucket: 'profile-photos', userId: user.id, prefix: 'profile',
-        blob, type: 'image/jpeg', name: 'profile-photo.jpg',
-      })
-      const { error: updateError } = await supabase.from('profiles').update({
-        profile_photo_original_name: photo.originalName,
-        profile_photo_stored_name: photo.path,
-        profile_photo_mime: photo.mime,
-        profile_photo_size: photo.size,
-      }).eq('id', user.id)
-      if (updateError) throw updateError
-      // Like Express, the previous photo file is deleted.
-      if (user.profilePhotoPath && user.profilePhotoPath !== photo.path) {
-        await supabase.storage.from('profile-photos').remove([user.profilePhotoPath])
-      }
-      await refreshUser()
+      updateUser(await accounts.setProfilePhoto(blob))
       URL.revokeObjectURL(cropImageUrl)
       setCropImageUrl('')
       showToast('Profile photo updated.', 'success')
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to upload profile photo.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setUploadingPhoto(false)
     }
@@ -225,21 +194,11 @@ const Dashboard = () => {
 
     setRemovingPhoto(true)
     try {
-      const { error: updateError } = await supabase.from('profiles').update({
-        profile_photo_original_name: null,
-        profile_photo_stored_name: null,
-        profile_photo_mime: null,
-        profile_photo_size: null,
-      }).eq('id', user.id)
-      if (updateError) throw updateError
-      if (user.profilePhotoPath) {
-        await supabase.storage.from('profile-photos').remove([user.profilePhotoPath])
-      }
-      await refreshUser()
+      updateUser(await accounts.removeProfilePhoto())
       setShowPhotoModal(false)
       showToast('Profile photo removed.', 'success')
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to remove profile photo.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setRemovingPhoto(false)
     }
@@ -305,7 +264,7 @@ const Dashboard = () => {
                   <span className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary-700 shadow-sm ring-1 ring-primary-100">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">
-                      {STATUS_LABELS[user?.accountStatus] || user?.accountStatus || 'N/A'}
+                      {accountStatusLabel(user?.accountStatus) || 'N/A'}
                     </span>
                   </span>
 

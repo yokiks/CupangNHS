@@ -179,3 +179,115 @@ describe('register', () => {
       .rejects.toThrow('Unable to create your account. Please check your details and try again.')
   })
 })
+
+const signedIn = { user: { id: 'u1', email: 'maria@gmail.com' } }
+const proofFile = { type: 'image/png', size: 2000, name: 'id.png' }
+
+describe('getRevalidationStatus', () => {
+  it('returns the summary from the database', async () => {
+    const summary = { canSubmit: true, expectedNextGrade: '9' }
+    const db = fakeSupabase({ rpc: { get_revalidation_summary: () => summary } })
+    expect(await createAccounts({ db, storage: fakeStorage() }).getRevalidationStatus()).toEqual(summary)
+  })
+
+  it('passes the database message through', async () => {
+    const db = fakeSupabase({ rpc: { get_revalidation_summary: () => { throw new Error('Only students can revalidate.') } } })
+    await expect(createAccounts({ db, storage: fakeStorage() }).getRevalidationStatus())
+      .rejects.toThrow('Only students can revalidate.')
+  })
+})
+
+describe('submitRevalidation', () => {
+  it('rejects a form with missing fields before uploading', async () => {
+    const db = fakeSupabase({ session: signedIn })
+    const storage = fakeStorage()
+    const error = await createAccounts({ db, storage })
+      .submitRevalidation({ gradeLevel: '9', section: ' ', proof: null })
+      .catch((e) => e)
+    expect(error).toBeInstanceOf(AccountValidationError)
+    expect(Object.keys(error.fieldErrors).sort()).toEqual(['proof', 'section'])
+    expect(storage.uploads).toEqual([])
+    expect(db.calls).toEqual([])
+  })
+
+  it('uploads the proof into the student folder and files the request', async () => {
+    const request = { gradeLevel: '9', section: 'Rizal' }
+    const db = fakeSupabase({
+      session: signedIn,
+      rpc: { submit_revalidation: () => ({ request, message: 'Submitted.' }) },
+    })
+    const storage = fakeStorage()
+    const result = await createAccounts({ db, storage })
+      .submitRevalidation({ gradeLevel: '9', section: ' rizal ', proof: proofFile })
+    expect(result).toEqual({ request, message: 'Submitted.' })
+    expect(storage.uploads[0].path).toBe('u1/school-id.png')
+    expect(db.calls[0].params).toEqual({
+      p_grade_level: '9',
+      p_section: 'Rizal',
+      p_path: 'u1/school-id.png',
+      p_original_name: 'id.png',
+      p_mime: 'image/png',
+      p_size: 2000,
+    })
+  })
+
+  it('asks the student to sign in again when the session is gone', async () => {
+    const db = fakeSupabase()
+    await expect(createAccounts({ db, storage: fakeStorage() })
+      .submitRevalidation({ gradeLevel: '9', section: 'Rizal', proof: proofFile }))
+      .rejects.toThrow('Your session has ended. Please sign in again.')
+  })
+})
+
+describe('profile photo', () => {
+  const photoDb = (storedName = 'u1/old.jpg') => fakeSupabase({
+    session: signedIn,
+    tables: { profiles: [profile({ profile_photo_stored_name: storedName })] },
+  })
+
+  it('setProfilePhoto uploads, points the profile at it, deletes the old file and returns the Account', async () => {
+    const db = photoDb()
+    const storage = fakeStorage()
+    const account = await createAccounts({ db, storage }).setProfilePhoto({ size: 1234 })
+    expect(db.calls.find((call) => call.type === 'update').params).toEqual({
+      profile_photo_original_name: 'profile-photo.jpg',
+      profile_photo_stored_name: 'u1/profile-1.jpg',
+      profile_photo_mime: 'image/jpeg',
+      profile_photo_size: 1234,
+    })
+    expect(storage.removed).toEqual(['profile-photos/u1/old.jpg'])
+    expect(account).toMatchObject({
+      id: 'u1',
+      hasPhoto: true,
+      profilePhotoPath: 'u1/profile-1.jpg',
+      profilePhotoUrl: 'https://signed.test/profile-photos/u1/profile-1.jpg',
+    })
+  })
+
+  it('setProfilePhoto keeps the profile unchanged when the upload fails', async () => {
+    const db = photoDb()
+    await expect(createAccounts({ db, storage: fakeStorage({ failUpload: 'Storage is full.' }) }).setProfilePhoto({ size: 1 }))
+      .rejects.toThrow('Storage is full.')
+    expect(db.tables.profiles[0].profile_photo_stored_name).toBe('u1/old.jpg')
+  })
+
+  it('removeProfilePhoto clears the photo columns, deletes the file and returns the Account', async () => {
+    const db = photoDb()
+    const storage = fakeStorage()
+    const account = await createAccounts({ db, storage }).removeProfilePhoto()
+    expect(db.tables.profiles[0]).toMatchObject({
+      profile_photo_original_name: null,
+      profile_photo_stored_name: null,
+      profile_photo_mime: null,
+      profile_photo_size: null,
+    })
+    expect(storage.removed).toEqual(['profile-photos/u1/old.jpg'])
+    expect(account).toMatchObject({ hasPhoto: false, profilePhotoUrl: null })
+  })
+
+  it('removeProfilePhoto with no photo deletes nothing', async () => {
+    const storage = fakeStorage()
+    await createAccounts({ db: photoDb(null), storage }).removeProfilePhoto()
+    expect(storage.removed).toEqual([])
+  })
+})

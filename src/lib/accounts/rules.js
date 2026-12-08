@@ -75,8 +75,8 @@ const passwordError = (value) => {
   return missing > 0 ? `Add ${missing} more character${missing === 1 ? '' : 's'}.` : ''
 }
 
-const proofError = (file) => {
-  if (!file) return 'School ID is required.'
+const proofError = (file, required = 'School ID is required.') => {
+  if (!file) return required
   if (!PROOF_TYPES.includes(file.type) || file.size > MAX_PROOF_SIZE) {
     return 'School ID must be a JPG, JPEG, PNG, or PDF file no larger than 10 MB.'
   }
@@ -125,3 +125,32 @@ export const validateRegistration = (form) => Object.fromEntries(
     .map(([field, check]) => [field, check(form)])
     .filter(([, message]) => message)
 )
+
+// The revalidation form: { gradeLevel, section, proof }. status is the
+// student's revalidation status from getRevalidationStatus(); without it only
+// the fields are checked (the database checks the grade again on submit).
+// Returns { field: message }, with field 'status' when the student can't
+// submit at all; {} when the form is valid.
+export const validateRevalidation = (form, status) => {
+  const errors = {}
+  if (status) {
+    const knowsGrade = status.manualGuidanceReview || status.expectedNextGrade
+    if (!status.canSubmit || !knowsGrade) {
+      errors.status = status.note || 'No approved enrollment record was found. Please contact the guidance office before submitting.'
+    } else if (
+      !status.manualGuidanceReview
+      && !status.catchUpAllowed
+      && text(String(form.gradeLevel ?? '')) !== String(status.expectedNextGrade)
+    ) {
+      errors.gradeLevel = `Please use Grade ${status.expectedNextGrade} as your updated grade level.`
+    }
+  }
+  if (!errors.gradeLevel && !text(String(form.gradeLevel ?? ''))) {
+    errors.gradeLevel = 'Select your updated grade level.'
+  }
+  const section = FIELD_CHECKS.section(form)
+  if (section) errors.section = section === 'Section is required.' ? 'Please enter your updated section.' : section
+  const proof = proofError(form.proof, 'Please upload your school ID or enrollment proof.')
+  if (proof) errors.proof = proof
+  return errors
+}

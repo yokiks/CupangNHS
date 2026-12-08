@@ -6,6 +6,7 @@ import {
   formatProperName,
   normalizeRegistration,
   validateRegistration,
+  validateRevalidation,
 } from './rules'
 
 const proof = { type: 'image/png', size: 2000, name: 'id.png' }
@@ -132,5 +133,39 @@ describe('normalizeRegistration', () => {
       username: 'maria.dc',
       password: ' spaced pass ',
     })
+  })
+})
+
+describe('validateRevalidation', () => {
+  const form = (overrides = {}) => ({ gradeLevel: '9', section: 'Rizal', proof, ...overrides })
+  const normal = { canSubmit: true, expectedNextGrade: '9' }
+
+  it('accepts the expected next grade', () => {
+    expect(validateRevalidation(form(), normal)).toEqual({})
+  })
+
+  it('checks the fields without a status', () => {
+    expect(validateRevalidation(form({ gradeLevel: '', section: '', proof: null }))).toEqual({
+      gradeLevel: 'Select your updated grade level.',
+      section: 'Please enter your updated section.',
+      proof: 'Please upload your school ID or enrollment proof.',
+    })
+  })
+
+  it('requires the expected grade unless catch-up or manual review is allowed', () => {
+    expect(validateRevalidation(form({ gradeLevel: '10' }), normal).gradeLevel)
+      .toBe('Please use Grade 9 as your updated grade level.')
+    expect(validateRevalidation(form({ gradeLevel: '10' }), { ...normal, catchUpAllowed: true })).toEqual({})
+    expect(validateRevalidation(form({ gradeLevel: '10' }), { canSubmit: true, manualGuidanceReview: true })).toEqual({})
+  })
+
+  it('reports a status the student cannot submit from', () => {
+    expect(validateRevalidation(form(), { canSubmit: false, note: 'Contact guidance.' }).status).toBe('Contact guidance.')
+    expect(validateRevalidation(form(), { canSubmit: true }).status).toMatch(/No approved enrollment record/)
+  })
+
+  it('rejects a proof of the wrong type or size', () => {
+    expect(validateRevalidation(form({ proof: { type: 'image/gif', size: 1 } })).proof).toMatch(/JPG, JPEG, PNG, or PDF/)
+    expect(validateRevalidation(form({ proof: { type: 'image/png', size: 11 * 1024 * 1024 } })).proof).toMatch(/10 MB/)
   })
 })

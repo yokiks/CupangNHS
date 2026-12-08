@@ -7,14 +7,17 @@
 //     tables: { profiles: [{ id: 'u1', ... }] },
 //     rpc: { registration_conflict: (params, db) => null },
 //   })
-//   db.calls  // every rpc and auth call, in order: [{ type, name, params }]
+//   db.calls  // every rpc, update and auth call, in order: [{ type, name, params }]
+//
+// Pass session: { user: { id } } to start signed in.
 
 const fail = (message, code) => ({ data: null, error: { message, code } })
 
 // Filters, then sorts by every order() in turn (later ones break ties), then
 // limits, the way PostgREST builds one SQL query from the chain.
-const query = (rows) => {
+const query = (rows, { onUpdate } = {}) => {
   const filters = []
+  let changes = null
   const orders = []
   let max = Infinity
   const run = () => {
@@ -27,31 +30,45 @@ const query = (rows) => {
     })
     return filtered.slice(0, max)
   }
+  const copies = () => run().map((row) => ({ ...row }))
   const builder = {
     select: () => builder,
+    // update(values).eq(...) changes the matching rows in place when awaited.
+    update: (values) => { changes = values; return builder },
     eq: (column, value) => { filters.push((row) => row[column] === value); return builder },
     in: (column, values) => { filters.push((row) => values.includes(row[column])); return builder },
     order: (column, { ascending = true } = {}) => { orders.push({ column, ascending }); return builder },
     limit: (count) => { max = count; return builder },
-    maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
+    // Reads hand out copies, like rows parsed from a real response.
+    maybeSingle: async () => ({ data: copies()[0] ?? null, error: null }),
     single: async () => {
-      const result = run()
+      const result = copies()
       return result.length === 1 ? { data: result[0], error: null } : fail('Expected one row')
     },
-    then: (resolve, reject) => Promise.resolve({ data: run(), error: null }).then(resolve, reject),
+    then: (resolve, reject) => {
+      if (changes) {
+        const matched = run()
+        matched.forEach((row) => Object.assign(row, changes))
+        onUpdate?.(changes, matched)
+        return Promise.resolve({ data: null, error: null }).then(resolve, reject)
+      }
+      return Promise.resolve({ data: copies(), error: null }).then(resolve, reject)
+    },
   }
   return builder
 }
 
-export const fakeSupabase = ({ tables = {}, rpc = {}, users = [], onSignUp } = {}) => {
+export const fakeSupabase = ({ tables = {}, rpc = {}, users = [], onSignUp, session = null } = {}) => {
   const db = {
     tables: Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, [...rows]])),
     users: [...users],
-    session: null,
+    session,
     calls: [],
   }
 
-  db.from = (table) => query(db.tables[table] || [])
+  db.from = (table) => query(db.tables[table] || [], {
+    onUpdate: (values) => db.calls.push({ type: 'update', name: table, params: values }),
+  })
 
   db.rpc = async (name, params) => {
     db.calls.push({ type: 'rpc', name, params })
@@ -97,10 +114,20 @@ export const fakeSupabase = ({ tables = {}, rpc = {}, users = [], onSignUp } = {
   return db
 }
 
-// Stand-in for lib/storage: records uploads and signs any path.
+// Stand-in for lib/storage: records uploads and removals and signs any path.
 export const fakeStorage = ({ failUpload } = {}) => {
   const storage = {
     uploads: [],
+    removed: [],
+    uploadProfilePhoto: async (userId, blob) => {
+      if (failUpload) throw new Error(failUpload)
+      const upload = { path: `${userId}/profile-${storage.uploads.length + 1}.jpg`, originalName: 'profile-photo.jpg', mime: 'image/jpeg', size: blob.size }
+      storage.uploads.push(upload)
+      return upload
+    },
+    removeFile: async (bucket, path) => {
+      storage.removed.push(`${bucket}/${path}`)
+    },
     uploadSchoolIdProof: async (userId, file) => {
       if (failUpload) throw new Error(failUpload)
       const upload = { path: `${userId}/school-id.png`, originalName: file.name, mime: file.type, size: file.size }
