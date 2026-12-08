@@ -291,3 +291,137 @@ describe('profile photo', () => {
     expect(storage.removed).toEqual([])
   })
 })
+
+describe('counselor: registrations', () => {
+  const pending = (id, lrn, created) => profile({ id, lrn, account_status: 'pending_approval', created_at: created, school_id_proof_original_name: 'id.png', school_id_proof_stored_name: `${id}/id.png` })
+
+  it('lists pending sign-ups newest first with the grade and section from the roster', async () => {
+    const db = fakeSupabase({
+      tables: {
+        profiles: [pending('a', '109323000001', '2026-01-01'), pending('b', '109323000002', '2026-02-01'), profile({ id: 'c' })],
+        student_records: [{ lrn: '109323000001', grade_level: '8', section: 'Rizal' }],
+      },
+    })
+    const list = await createAccounts({ db, storage: fakeStorage() }).listPendingRegistrations()
+    expect(list.map((a) => [a.id, a.gradeLevel, a.section, a.schoolIdProofPath])).toEqual([
+      ['b', null, null, 'b/id.png'],
+      ['a', '8', 'Rizal', 'a/id.png'],
+    ])
+    expect(list[0].accountStatus).toBe('pending_approval')
+  })
+
+  it('approves and rejects through a decision', async () => {
+    const db = fakeSupabase({ rpc: { approve_registration: () => ({ message: 'ok' }), reject_registration: () => ({ message: 'no' }) } })
+    const accounts = createAccounts({ db, storage: fakeStorage() })
+    await accounts.reviewRegistration('a', { type: 'approve' })
+    await accounts.reviewRegistration('b', { type: 'reject', reason: ' Blurry ID ' })
+    expect(db.calls.map((c) => [c.name, c.params])).toEqual([
+      ['approve_registration', { p_student_id: 'a' }],
+      ['reject_registration', { p_student_id: 'b', p_reason: 'Blurry ID' }],
+    ])
+  })
+
+  it('requires a reason to reject a registration', async () => {
+    const db = fakeSupabase()
+    const accounts = createAccounts({ db, storage: fakeStorage() })
+    await expect(accounts.reviewRegistration('a', { type: 'reject', reason: '  ' })).rejects.toThrow('Reason for rejection is required.')
+    await expect(accounts.reviewRegistration('a', { type: 'maybe' })).rejects.toThrow('Choose whether to approve or reject.')
+    expect(db.calls).toEqual([])
+  })
+})
+
+describe('counselor: revalidation', () => {
+  it('lists requests from the database function', async () => {
+    const rows = [{ id: 1, reviewType: 'catch_up' }]
+    const db = fakeSupabase({ rpc: { list_revalidation_requests: () => rows } })
+    expect(await createAccounts({ db, storage: fakeStorage() }).listRevalidationRequests()).toEqual(rows)
+  })
+
+  it('rejects with or without a reason', async () => {
+    const db = fakeSupabase({ rpc: { reject_revalidation: () => ({}), approve_revalidation: () => ({}) } })
+    const accounts = createAccounts({ db, storage: fakeStorage() })
+    await accounts.reviewRevalidation(1, { type: 'reject' })
+    await accounts.reviewRevalidation(2, { type: 'reject', reason: 'Wrong section' })
+    await accounts.reviewRevalidation(3, { type: 'approve' })
+    expect(db.calls.map((c) => [c.name, c.params])).toEqual([
+      ['reject_revalidation', { p_request_id: 1, p_reason: null }],
+      ['reject_revalidation', { p_request_id: 2, p_reason: 'Wrong section' }],
+      ['approve_revalidation', { p_request_id: 3 }],
+    ])
+  })
+
+  it('passes database refusals through as the message', async () => {
+    const db = fakeSupabase({ rpc: { approve_revalidation: () => { throw new Error('Pending revalidation request not found.') } } })
+    await expect(createAccounts({ db, storage: fakeStorage() }).reviewRevalidation(9, { type: 'approve' }))
+      .rejects.toThrow('Pending revalidation request not found.')
+  })
+})
+
+describe('counselor: student accounts', () => {
+  const students = [
+    profile({ id: 'a', account_status: 'active', created_at: '1', profile_photo_stored_name: 'a/p.jpg' }),
+    profile({ id: 'b', account_status: 'pending_revalidation', created_at: '2' }),
+    profile({ id: 'c', account_status: 'deleted', created_at: '3' }),
+    profile({ id: 'd', account_status: 'pending_approval', created_at: '4' }),
+    profile({ id: 'e', account_status: 'rejected', created_at: '5' }),
+    profile({ id: 'f', role: 'guidance_counselor', created_at: '6' }),
+  ]
+
+  it('"all" leaves out archived, pending and rejected accounts', async () => {
+    const db = fakeSupabase({ tables: { profiles: students } })
+    const list = await createAccounts({ db, storage: fakeStorage() }).listStudentAccounts()
+    expect(list.map((a) => a.id)).toEqual(['b', 'a'])
+  })
+
+  it('filters by one status', async () => {
+    const db = fakeSupabase({ tables: { profiles: students } })
+    const list = await createAccounts({ db, storage: fakeStorage() }).listStudentAccounts({ status: 'deleted' })
+    expect(list.map((a) => a.id)).toEqual(['c'])
+  })
+
+  it('signs a photo only when asked', async () => {
+    const db = fakeSupabase({ tables: { profiles: students } })
+    const accounts = createAccounts({ db, storage: fakeStorage() })
+    const [b, a] = await accounts.listStudentAccounts()
+    expect(a.profilePhotoUrl).toBeNull()
+    expect(await accounts.photoUrl(a)).toBe('https://signed.test/profile-photos/a/p.jpg')
+    expect(await accounts.photoUrl(b)).toBeNull()
+  })
+
+  it('status changes call the database functions', async () => {
+    const db = fakeSupabase({ rpc: { set_student_account_status: () => ({}), mark_student_graduated: () => ({}), allow_revalidation_submission: () => ({}) } })
+    const accounts = createAccounts({ db, storage: fakeStorage() })
+    await accounts.setAccountStatus('a', 'inactive')
+    await accounts.setAccountStatus('a', 'deleted', ' Duplicate ')
+    await accounts.markGraduated('a')
+    await accounts.allowRevalidation('a')
+    expect(db.calls.map((c) => [c.name, c.params])).toEqual([
+      ['set_student_account_status', { p_student_id: 'a', p_status: 'inactive' }],
+      ['set_student_account_status', { p_student_id: 'a', p_status: 'deleted', p_reason: 'Duplicate' }],
+      ['mark_student_graduated', { p_student_id: 'a' }],
+      ['allow_revalidation_submission', { p_student_id: 'a' }],
+    ])
+  })
+})
+
+describe('counselor: student profile and history', () => {
+  it('getStudentProfile signs the photo', async () => {
+    const db = fakeSupabase({ rpc: { get_student_profile: ({ p_student_id }) => ({ student: { id: p_student_id, firstName: 'Ana', profilePhotoPath: 'a/p.jpg' }, stats: {} }) } })
+    const result = await createAccounts({ db, storage: fakeStorage() }).getStudentProfile('a')
+    expect(result.student).toEqual({ id: 'a', firstName: 'Ana', profilePhotoPath: 'a/p.jpg', hasPhoto: true, profilePhotoUrl: 'https://signed.test/profile-photos/a/p.jpg' })
+  })
+
+  it('getValidationHistory returns newest first with the approver', async () => {
+    const db = fakeSupabase({
+      tables: {
+        enrollment_validation_history: [
+          { id: 1, student_id: 'a', validated_at: '2025', school_year_id: 1, school_year_label: '2025-2026', grade_level: '7', section: 'X', approver: { id: 'c', first_name: 'Gia', last_name: 'Lim' } },
+          { id: 2, student_id: 'a', validated_at: '2026', school_year_id: null, grade_level: '8', section: 'Y', approver: null },
+          { id: 3, student_id: 'b', validated_at: '2026', grade_level: '9', section: 'Z' },
+        ],
+      },
+    })
+    const history = await createAccounts({ db, storage: fakeStorage() }).getValidationHistory('a')
+    expect(history.map((h) => [h.id, h.schoolYear?.label ?? null, h.approvedBy.firstName])).toEqual([[2, null, ''], [1, '2025-2026', 'Gia']])
+  })
+})

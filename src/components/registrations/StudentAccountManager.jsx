@@ -1,67 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase, rpc, errorMessage } from '../../lib/supabase'
+// Imported under another name: this screen's state is also called accounts.
+import { accounts as accountModule, accountStatusLabel } from '../../lib/accounts'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
-
-const STATUS_LABELS = {
-  all: 'All',
-  active: 'Active',
-  inactive: 'Inactive',
-  graduated: 'Graduated',
-  transferred: 'Transferred',
-  pending_approval: 'Pending Approval',
-  pending_revalidation: 'For Revalidation',
-  rejected: 'Rejected Registration',
-  deleted: 'Archived',
-}
 
 const STATUS_FILTERS = ['all', 'active', 'inactive', 'graduated', 'transferred', 'pending_revalidation', 'rejected', 'deleted']
 const STATUS_OPTIONS = ['active', 'inactive', 'graduated', 'transferred', 'pending_revalidation']
 
 const PAGE_SIZE = 6
-
-// Student accounts with short-lived photo links. Same filter as
-// getStudentAccounts: "all" leaves out archived, pending and rejected accounts.
-const loadAccounts = async (filterStatus) => {
-  let query = supabase
-    .from('profiles')
-    .select('id, first_name, last_name, username, lrn, email, parent_name, parent_email, parent_contact, account_status, rejection_reason, profile_photo_stored_name, created_at, updated_at')
-    .eq('role', 'student')
-    .order('created_at', { ascending: false })
-  query = filterStatus && filterStatus !== 'all'
-    ? query.eq('account_status', filterStatus)
-    : query.not('account_status', 'in', '(deleted,pending_approval,rejected)')
-  const { data, error } = await query
-  if (error) throw error
-
-  const photoPaths = data.map((row) => row.profile_photo_stored_name).filter(Boolean)
-  const photoUrls = {}
-  if (photoPaths.length) {
-    const { data: signed } = await supabase.storage.from('profile-photos').createSignedUrls(photoPaths, 3600)
-    for (const item of signed || []) {
-      if (item.signedUrl) photoUrls[item.path] = item.signedUrl
-    }
-  }
-
-  return data.map((row) => ({
-    id: row.id,
-    firstName: row.first_name,
-    lastName: row.last_name,
-    username: row.username,
-    lrn: row.lrn,
-    email: row.email,
-    parentName: row.parent_name,
-    parentEmail: row.parent_email,
-    parentContact: row.parent_contact,
-    profilePhotoUrl: photoUrls[row.profile_photo_stored_name] || null,
-    accountStatus: row.account_status,
-    rejectionReason: row.rejection_reason,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }))
-}
 
 const StudentAccountManager = ({ onStatusUpdated }) => {
   const [statusFilter, setStatusFilter] = useState('all')
@@ -71,6 +19,8 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   const [selectedStatus, setSelectedStatus] = useState({})
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedPhotoAccount, setSelectedPhotoAccount] = useState(null)
+  // Signed photo links for the accounts on the current page, by account id.
+  const [photoUrls, setPhotoUrls] = useState({})
   const navigate = useNavigate()
   const { showToast } = useToast()
   const openDialog = useFormDialog()
@@ -78,8 +28,9 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   const fetchAccounts = async (filterStatus = statusFilter) => {
     setLoading(true)
     try {
-      const rows = await loadAccounts(filterStatus)
+      const rows = await accountModule.listStudentAccounts({ status: filterStatus })
       setAccounts(rows)
+      setPhotoUrls({})
       setSelectedStatus(
         rows.reduce((map, account) => {
           map[account.id] = STATUS_OPTIONS.includes(account.accountStatus)
@@ -89,7 +40,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
         }, {})
       )
     } catch (error) {
-      showToast('Unable to load student accounts. Please try again.', 'error')
+      showToast(error.message, 'error')
     } finally {
       setLoading(false)
     }
@@ -112,14 +63,14 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
     }
     setActionLoadingId(id)
     try {
-      await rpc('set_student_account_status', { p_student_id: id, p_status: newStatus })
+      await accountModule.setAccountStatus(id, newStatus)
       showToast('Student account status updated.', 'success')
       fetchAccounts()
       if (onStatusUpdated) {
         onStatusUpdated()
       }
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to update status.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -138,16 +89,12 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
 
     setActionLoadingId(account.id)
     try {
-      await rpc('set_student_account_status', {
-        p_student_id: account.id,
-        p_status: 'deleted',
-        p_reason: trimmedReason,
-      })
+      await accountModule.setAccountStatus(account.id, 'deleted', trimmedReason)
       showToast('Student account archived.', 'success')
       fetchAccounts()
       onStatusUpdated?.()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to archive account.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -159,12 +106,12 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
 
     setActionLoadingId(account.id)
     try {
-      await rpc('set_student_account_status', { p_student_id: account.id, p_status: 'inactive' })
+      await accountModule.setAccountStatus(account.id, 'inactive')
       showToast('Archived account restored to inactive.', 'success')
       fetchAccounts()
       onStatusUpdated?.()
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to restore account.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -174,6 +121,15 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
     const start = (currentPage - 1) * PAGE_SIZE
     return accounts.slice(start, start + PAGE_SIZE)
   }, [accounts, currentPage])
+
+  useEffect(() => {
+    const missing = pagedAccounts.filter((account) => account.hasPhoto && !(account.id in photoUrls))
+    if (!missing.length) return
+    let active = true
+    Promise.all(missing.map(async (account) => [account.id, await accountModule.photoUrl(account)]))
+      .then((entries) => { if (active) setPhotoUrls((current) => ({ ...current, ...Object.fromEntries(entries) })) })
+    return () => { active = false }
+  }, [pagedAccounts, photoUrls])
 
   const totalPages = Math.max(1, Math.ceil(accounts.length / PAGE_SIZE))
 
@@ -196,7 +152,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
               onClick={() => setStatusFilter(key)}
               className={`px-4 py-2 rounded-xl font-semibold transition ${statusFilter === key ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
             >
-              {STATUS_LABELS[key]}
+              {key === 'all' ? 'All' : accountStatusLabel(key)}
             </button>
           ))}
         </div>
@@ -221,9 +177,9 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                       className="h-12 w-12 overflow-hidden rounded-full bg-primary-100 flex items-center justify-center text-sm font-bold text-primary-700 shrink-0 ring-2 ring-transparent transition hover:ring-primary-300"
                       aria-label="View student profile picture"
                     >
-                      {account.profilePhotoUrl ? (
+                      {photoUrls[account.id] ? (
                         <img
-                          src={account.profilePhotoUrl}
+                          src={photoUrls[account.id]}
                           alt={`${account.firstName} ${account.lastName}`}
                           className="h-full w-full object-cover"
                         />
@@ -236,7 +192,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                   <p className="text-sm text-gray-500">LRN: {account.lrn || 'N/A'}</p>
                   <p className="text-sm text-gray-500">Email: {account.email || 'N/A'}</p>
                   <p className="text-sm text-gray-500">Parent: {account.parentName || 'N/A'}</p>
-                  <p className="text-sm text-gray-500">Status: <span className="font-semibold">{STATUS_LABELS[account.accountStatus] || account.accountStatus}</span></p>
+                  <p className="text-sm text-gray-500">Status: <span className="font-semibold">{accountStatusLabel(account.accountStatus)}</span></p>
                 </div>
                 <div className="flex flex-col gap-3 md:items-end md:text-right w-full">
                   {['pending_approval', 'pending_revalidation', 'rejected', 'deleted'].includes(account.accountStatus) ? (
@@ -293,7 +249,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                       >
                         {STATUS_OPTIONS.map((statusOption) => (
                           <option key={statusOption} value={statusOption}>
-                            {STATUS_LABELS[statusOption]}
+                            {accountStatusLabel(statusOption)}
                           </option>
                         ))}
                       </select>
@@ -343,9 +299,9 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
             </div>
             <div className="mt-5 flex justify-center">
               <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
-                {selectedPhotoAccount.profilePhotoUrl ? (
+                {photoUrls[selectedPhotoAccount.id] ? (
                   <img
-                    src={selectedPhotoAccount.profilePhotoUrl}
+                    src={photoUrls[selectedPhotoAccount.id]}
                     alt={`${selectedPhotoAccount.firstName} ${selectedPhotoAccount.lastName}`}
                     className="h-full w-full object-cover"
                   />

@@ -274,7 +274,191 @@ export const createAccounts = ({ db, storage }) => {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Counselor side
+  // ---------------------------------------------------------------------------
+  const STUDENT_COLUMNS = 'id, first_name, last_name, username, lrn, role, email, parent_name, parent_email, parent_contact, account_status, rejection_reason, profile_photo_stored_name, school_id_proof_original_name, school_id_proof_stored_name, created_at, updated_at'
+
+  // Grade and section for a list of LRNs, as { [lrn]: { grade_level, section } }.
+  // profiles.lrn has no foreign key to student_records, so the join is done here.
+  const rosterByLrn = async (lrns) => {
+    const wanted = [...new Set(lrns.filter(Boolean))]
+    if (!wanted.length) return {}
+    const { data, error } = await db.from('student_records').select('lrn, grade_level, section').in('lrn', wanted)
+    if (error) throw error
+    return Object.fromEntries(data.map((row) => [row.lrn, row]))
+  }
+
+  // An Account for a counselor list, plus the registration fields lists show.
+  const toListedAccount = (row, roster = {}) => ({
+    ...toAccount(row, { gradeLevel: roster.grade_level || null, section: roster.section || null }),
+    schoolIdProofName: row.school_id_proof_original_name || null,
+    schoolIdProofPath: row.school_id_proof_stored_name || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  })
+
+  // Sign-ups waiting for a counselor, newest first, with the grade and
+  // section the student entered.
+  const listPendingRegistrations = async () => {
+    try {
+      const { data, error } = await db.from('profiles').select(STUDENT_COLUMNS)
+        .eq('role', 'student').eq('account_status', 'pending_approval')
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      const roster = await rosterByLrn(data.map((row) => row.lrn))
+      return data.map((row) => toListedAccount(row, roster[row.lrn]))
+    } catch (error) {
+      throw userError(error, 'Unable to load registrations. Please try again.')
+    }
+  }
+
+  // decision: { type: 'approve' } | { type: 'reject', reason }. reasonRequired
+  // says whether a rejection needs a reason. Returns the trimmed reason.
+  const checkDecision = (decision, { reasonRequired }) => {
+    if (decision?.type === 'approve') return null
+    if (decision?.type !== 'reject') throw new Error('Choose whether to approve or reject.')
+    const reason = typeof decision.reason === 'string' ? decision.reason.trim() : ''
+    if (reasonRequired && !reason) throw new Error('Reason for rejection is required.')
+    return reason || null
+  }
+
+  const reviewRegistration = async (studentId, decision) => {
+    const reason = checkDecision(decision, { reasonRequired: true })
+    try {
+      return decision.type === 'approve'
+        ? await rpc('approve_registration', { p_student_id: studentId })
+        : await rpc('reject_registration', { p_student_id: studentId, p_reason: reason })
+    } catch (error) {
+      throw userError(error, 'Unable to review this registration.')
+    }
+  }
+
+  // Pending revalidation requests, newest first. The database works out the
+  // previous enrollment and the review type ('standard', 'catch_up' or
+  // 'guidance_manual'); see list_revalidation_requests().
+  const listRevalidationRequests = async () => {
+    try {
+      return (await rpc('list_revalidation_requests')) || []
+    } catch (error) {
+      throw userError(error, 'Submitted revalidation requests are temporarily unavailable.')
+    }
+  }
+
+  // The reason is optional when rejecting a revalidation.
+  const reviewRevalidation = async (requestId, decision) => {
+    const reason = checkDecision(decision, { reasonRequired: false })
+    try {
+      return decision.type === 'approve'
+        ? await rpc('approve_revalidation', { p_request_id: requestId })
+        : await rpc('reject_revalidation', { p_request_id: requestId, p_reason: reason })
+    } catch (error) {
+      throw userError(error, 'Unable to review this revalidation request.')
+    }
+  }
+
+  // Student accounts, newest first. status 'all' (the default) leaves out
+  // archived, pending and rejected accounts. Photos are not signed: ask
+  // photoUrl(account) for the ones on screen.
+  const listStudentAccounts = async ({ status = 'all' } = {}) => {
+    try {
+      let query = db.from('profiles').select(STUDENT_COLUMNS)
+        .eq('role', 'student')
+        .order('created_at', { ascending: false })
+      query = status && status !== 'all'
+        ? query.eq('account_status', status)
+        : query.not('account_status', 'in', '(deleted,pending_approval,rejected)')
+      const { data, error } = await query
+      if (error) throw error
+      return data.map((row) => toListedAccount(row))
+    } catch (error) {
+      throw userError(error, 'Unable to load student accounts. Please try again.')
+    }
+  }
+
+  // A short-lived link to an account's photo, or null.
+  const photoUrl = async (account) => (account?.profilePhotoPath
+    ? storage.signedUrl('profile-photos', account.profilePhotoPath)
+    : null)
+
+  // reason is required when archiving (status 'deleted').
+  const setAccountStatus = async (studentId, status, reason) => {
+    const params = { p_student_id: studentId, p_status: status }
+    if (reason !== undefined) params.p_reason = typeof reason === 'string' ? reason.trim() : reason
+    try {
+      return await rpc('set_student_account_status', params)
+    } catch (error) {
+      throw userError(error, 'Unable to update the account status.')
+    }
+  }
+
+  const markGraduated = async (studentId) => {
+    try {
+      return await rpc('mark_student_graduated', { p_student_id: studentId })
+    } catch (error) {
+      throw userError(error, 'Unable to mark student as graduated.')
+    }
+  }
+
+  // Lets a student whose next grade can't be worked out submit anyway.
+  const allowRevalidation = async (studentId) => {
+    try {
+      return await rpc('allow_revalidation_submission', { p_student_id: studentId })
+    } catch (error) {
+      throw userError(error, 'Unable to enable revalidation submission.')
+    }
+  }
+
+  // The counselor's student page: the student (with a signed photo link),
+  // stats, and reported and involved concerns.
+  const getStudentProfile = async (studentId) => {
+    let profile
+    try {
+      profile = await rpc('get_student_profile', { p_student_id: studentId })
+    } catch (error) {
+      throw userError(error, 'Failed to load student profile.')
+    }
+    const { profilePhotoPath, ...student } = profile.student
+    const profilePhotoUrl = await storage.signedUrl('profile-photos', profilePhotoPath)
+    return { ...profile, student: { ...student, profilePhotoPath: profilePhotoPath || null, hasPhoto: Boolean(profilePhotoPath), profilePhotoUrl } }
+  }
+
+  // Approved enrollments of a student, newest first.
+  const getValidationHistory = async (studentId) => {
+    const { data, error } = await db.from('enrollment_validation_history')
+      .select('id, school_year_id, school_year_label, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, validated_at, approver:profiles!approved_by_id(id, first_name, last_name)')
+      .eq('student_id', studentId)
+      .order('validated_at', { ascending: false })
+      .order('id', { ascending: false })
+    if (error) throw userError(error, 'Unable to load enrollment validation history.')
+    return data.map((row) => ({
+      id: row.id,
+      schoolYear: row.school_year_id ? { id: row.school_year_id, label: row.school_year_label } : null,
+      gradeLevel: row.grade_level,
+      section: row.section,
+      schoolIdProofName: row.school_id_proof_original_name,
+      schoolIdProofPath: row.school_id_proof_stored_name,
+      validatedAt: row.validated_at,
+      approvedBy: {
+        id: row.approver?.id,
+        firstName: row.approver?.first_name || '',
+        lastName: row.approver?.last_name || '',
+      },
+    }))
+  }
+
   return {
+    listPendingRegistrations,
+    reviewRegistration,
+    listRevalidationRequests,
+    reviewRevalidation,
+    listStudentAccounts,
+    photoUrl,
+    setAccountStatus,
+    markGraduated,
+    allowRevalidation,
+    getStudentProfile,
+    getValidationHistory,
     loadAccount,
     register,
     getRevalidationStatus,

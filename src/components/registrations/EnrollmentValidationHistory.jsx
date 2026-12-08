@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabase'
+import { accounts, formatGradeSection } from '../../lib/accounts'
 import { openStoredFile } from '../../lib/storage'
-
-const formatGradeSection = (gradeLevel, section) => {
-  if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
-  if (gradeLevel) return `Grade ${gradeLevel}`
-  return section || 'N/A'
-}
 
 const EnrollmentValidationHistory = ({ studentId }) => {
   const [history, setHistory] = useState([])
@@ -18,30 +12,9 @@ const EnrollmentValidationHistory = ({ studentId }) => {
 
     setLoading(true)
     setError('')
-    supabase
-      .from('enrollment_validation_history')
-      .select('id, school_year_id, school_year_label, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, validated_at, approver:profiles!approved_by_id(id, first_name, last_name)')
-      .eq('student_id', studentId)
-      .order('validated_at', { ascending: false })
-      .order('id', { ascending: false })
-      .then(({ data, error: loadError }) => {
-        if (loadError) throw loadError
-        setHistory(data.map((row) => ({
-          id: row.id,
-          schoolYear: row.school_year_id ? { id: row.school_year_id, label: row.school_year_label } : null,
-          gradeLevel: row.grade_level,
-          section: row.section,
-          schoolIdProofName: row.school_id_proof_original_name,
-          schoolIdProofPath: row.school_id_proof_stored_name,
-          validatedAt: row.validated_at,
-          approvedBy: {
-            id: row.approver?.id,
-            firstName: row.approver?.first_name || '',
-            lastName: row.approver?.last_name || '',
-          },
-        })))
-      })
-      .catch(() => setError('Unable to load enrollment validation history.'))
+    accounts.getValidationHistory(studentId)
+      .then(setHistory)
+      .catch((loadError) => setError(loadError.message))
       .finally(() => setLoading(false))
   }, [studentId])
 
