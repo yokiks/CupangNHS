@@ -709,8 +709,8 @@ unchanged.
 
 ### Not checked without a real project
 
-- None of the new functions has run on `cupangnhs-dev` yet, and none of the
-  pages has been opened against it. `npm run test:db` covers the functions and
+- The new functions are on `cupangnhs-dev` but none has been called there
+  yet, and none of the pages has been opened against it. `npm run test:db` covers the functions and
   their privileges only.
 - That supabase-js sends `grant_case_access()`'s scopes as JSON, as the tests
   do.
@@ -741,9 +741,10 @@ on 2026-12-08:
 - `sign-in` deployed. A made-up account gets "Invalid credentials."
 - School year `2026-2027` is active.
 - The first guidance counselor is `counselor1` (Guidance Counselor).
-- Slice 7's migrations (`20261208001200` to `20261208001400`) are not applied
-  yet. The dry run on 2026-12-08 listed exactly those three. `seed.sql` has
-  not been run there.
+- Slice 7's migrations (`20261208001200` to `20261208001400`) applied on
+  2026-12-08. All 26 new functions exist there as security definer, with the
+  privileges the tests expect: none for `anon`, and the `_` helpers closed to
+  `authenticated` too. `seed.sql` has not been run there.
 
 Checked on the real project:
 - Counselor login through `sign-in` and loading the profile.
