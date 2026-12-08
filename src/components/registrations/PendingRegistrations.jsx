@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
-import { downloadProtectedFile } from '../../utils/secureFiles'
+import { supabase, rpc, errorMessage } from '../../lib/supabase'
+import { openStoredFile } from '../../lib/storage'
+import { loadRosterByLrn } from './rosterLookup'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
@@ -29,10 +30,35 @@ const PendingRegistrations = ({ refreshKey }) => {
   const fetchRegistrations = async () => {
     setLoading(true)
     try {
-      const res = await axios.get('/api/auth/pending-registrations?status=pending_approval')
-      setRegistrations(res.data)
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name, username, lrn, email, parent_name, parent_email, parent_contact, account_status, rejection_reason, school_id_proof_original_name, school_id_proof_stored_name, created_at, updated_at')
+        .eq('role', 'student')
+        .eq('account_status', 'pending_approval')
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      const roster = await loadRosterByLrn(data.map((row) => row.lrn))
+      setRegistrations(data.map((row) => ({
+        id: row.id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        username: row.username,
+        lrn: row.lrn,
+        email: row.email,
+        parentName: row.parent_name,
+        parentEmail: row.parent_email,
+        parentContact: row.parent_contact,
+        gradeLevel: roster[row.lrn]?.grade_level || null,
+        section: roster[row.lrn]?.section || null,
+        accountStatus: row.account_status,
+        rejectionReason: row.rejection_reason,
+        schoolIdProofName: row.school_id_proof_original_name,
+        schoolIdProofPath: row.school_id_proof_stored_name,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })))
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to load registrations. Please try again.', 'error')
+      showToast(errorMessage(error, 'Unable to load registrations. Please try again.'), 'error')
     } finally {
       setLoading(false)
     }
@@ -43,20 +69,21 @@ const PendingRegistrations = ({ refreshKey }) => {
     fetchRegistrations()
   }, [refreshKey])
 
-  const executeAction = async (path, method, payload) => {
-    setActionLoading(path)
+  // key identifies the button that shows a busy label while this runs.
+  const executeAction = async (key, fn, params) => {
+    setActionLoading(key)
     try {
-      await axios({ url: path, method, data: payload })
+      await rpc(fn, params)
       showToast('Action completed successfully.', 'success')
       fetchRegistrations()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to complete action.', 'error')
+      showToast(errorMessage(error, 'Unable to complete action.'), 'error')
     } finally {
       setActionLoading(null)
     }
   }
 
-  const handleApprove = (id) => executeAction(`/api/auth/registrations/${id}/approve`, 'patch')
+  const handleApprove = (id) => executeAction(`approve-${id}`, 'approve_registration', { p_student_id: id })
 
   const handleReject = async (id) => {
     const values = await openDialog({
@@ -64,10 +91,10 @@ const PendingRegistrations = ({ refreshKey }) => {
       description: 'The student will not be able to log in. They can contact the Guidance Office for help.',
       submitLabel: 'Reject',
       tone: 'danger',
-      fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', help: 'Shared with the student so they know what to fix.' }],
+      fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', required: true, help: 'Shared with the student so they know what to fix.' }],
     })
     if (!values) return
-    executeAction(`/api/auth/registrations/${id}/reject`, 'patch', { reason: values.reason })
+    executeAction(`reject-${id}`, 'reject_registration', { p_student_id: id, p_reason: values.reason })
   }
 
   const pagedRegistrations = useMemo(() => {
@@ -114,10 +141,11 @@ const PendingRegistrations = ({ refreshKey }) => {
                     )}
                   </div>
                   <div className="flex flex-col gap-3 md:items-end">
-                    {registration.schoolIdProofUrl ? (
+                    {registration.schoolIdProofPath ? (
                       <button
                         type="button"
-                        onClick={() => downloadProtectedFile(registration.schoolIdProofUrl, registration.schoolIdProofName || 'enrollment-document')}
+                        onClick={() => openStoredFile('school-id-proofs', registration.schoolIdProofPath, registration.schoolIdProofName || 'enrollment-document')
+                          .catch((error) => showToast(error.message, 'error'))}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Registration School ID / Enrollment Proof
@@ -136,18 +164,18 @@ const PendingRegistrations = ({ refreshKey }) => {
                   <button
                     type="button"
                     onClick={() => handleApprove(registration.id)}
-                    disabled={actionLoading === `/api/auth/registrations/${registration.id}/approve`}
+                    disabled={actionLoading === `approve-${registration.id}`}
                     className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-50"
                   >
-                    {actionLoading === `/api/auth/registrations/${registration.id}/approve` ? 'Approving...' : 'Approve'}
+                    {actionLoading === `approve-${registration.id}` ? 'Approving...' : 'Approve'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleReject(registration.id)}
-                    disabled={actionLoading === `/api/auth/registrations/${registration.id}/reject`}
+                    disabled={actionLoading === `reject-${registration.id}`}
                     className="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50"
                   >
-                    {actionLoading === `/api/auth/registrations/${registration.id}/reject` ? 'Rejecting...' : 'Reject'}
+                    {actionLoading === `reject-${registration.id}` ? 'Rejecting...' : 'Reject'}
                   </button>
                 </div>
               </div>

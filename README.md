@@ -9,7 +9,7 @@ A modern, responsive web application for managing student concerns at Cupang Nat
 - 🔐 **Authentication**: Complete login, register, and password reset functionality
 - 📊 **Dashboard**: Track and manage student concerns
 - 👥 **Role-based Access**: Different views for students and guidance counselors
-- 💾 **Database**: SQLite database for data persistence
+- 💾 **Database**: MySQL or MariaDB, with the schema managed by Knex migrations
 
 ## Tech Stack
 
@@ -22,15 +22,17 @@ A modern, responsive web application for managing student concerns at Cupang Nat
 ### Backend
 - Node.js
 - Express
-- SQLite3
+- MySQL or MariaDB (`mysql2` driver)
+- Knex (queries and migrations)
 - JWT Authentication
 - bcryptjs
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js (v16 or higher)
-- npm or yarn
+- Node.js (v20.6 or higher; the end-to-end tests start the backend with `node --env-file`)
+- npm
+- MySQL or MariaDB (for local development, XAMPP's MariaDB works)
 
 ### Installation
 
@@ -46,7 +48,22 @@ npm install
 cd ..
 ```
 
-3. **Start the development servers:**
+3. **Create the database and settings:**
+
+Create an empty database named `cupangnhs` (for example in phpMyAdmin, or with `CREATE DATABASE cupangnhs;`). Then copy `server/.env.example` to `server/.env` and fill in at least:
+
+```
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=cupangnhs
+DB_USER=root
+DB_PASSWORD=
+JWT_SECRET=a-long-random-value
+```
+
+You don't need to create tables. The backend runs the Knex migrations in `server/migrations/` every time it starts and creates or updates all tables.
+
+4. **Start the development servers:**
 
 Option 1: Run both frontend and backend together
 ```bash
@@ -62,7 +79,7 @@ npm run dev
 npm run server
 ```
 
-4. **Access the application:**
+5. **Access the application:**
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:5000
 
@@ -77,34 +94,33 @@ cupang-nhs/
 │   ├── App.jsx          # Main app component with routing
 │   └── main.jsx         # Entry point
 ├── server/
-│   ├── routes/          # API routes (auth, concerns)
-│   ├── database.js      # Database setup and utilities
-│   └── index.js         # Express server
+│   ├── routes/          # API routes
+│   ├── controllers/     # Request handling and business logic
+│   ├── middleware/      # Auth and rate limiting
+│   ├── services/        # Email and other services
+│   ├── migrations/      # Knex migrations (database schema)
+│   ├── seeds/           # Knex seed data
+│   ├── db/knex.js       # Shared database connection
+│   ├── knexfile.js      # Database connection settings
+│   ├── app.js           # Express app
+│   └── server.js        # Startup: runs migrations, then starts the API
 ├── images/              # Static images
 └── package.json         # Frontend dependencies
 ```
 
 ## Database Schema
 
-### Users Table
-- id (Primary Key)
-- firstName
-- lastName
-- username (Unique)
-- password (Hashed)
-- role (student/guidance_counselor)
-- studentId (Optional, for students)
-- createdAt
+The schema is defined by the Knex migrations in `server/migrations/`. They are the source of truth; there are 44 tables. The main ones:
 
-### Concerns Table
-- id (Primary Key)
-- userId (Foreign Key)
-- title
-- description
-- category
-- status (pending/in_progress/resolved)
-- createdAt
-- updatedAt
+- `users`: student and guidance counselor accounts
+- `school_years`, `student_records`, `enrollment_validation_history`, `revalidation_requests`: enrollment and annual revalidation
+- `concerns`: student concerns, with related `concern_*` tables for assessments, interventions, referrals, follow-ups, messages, attachments, status history, closure and archive
+- `urgent_alerts`: alerts created by immediate-risk answers
+- `notifications`: in-app notifications
+- `password_resets`: password reset tokens
+- `audit_events`: audit trail
+
+To change the schema, add a new migration (`npm --prefix server run migrate:make <name>`) instead of editing an existing one.
 
 ## API Endpoints
 
@@ -137,12 +153,19 @@ cupang-nhs/
 
 ## Environment Variables
 
-Create a `.env` file in the `server` directory:
+The backend reads `server/.env`. Copy `server/.env.example`, which lists every setting. The main ones:
 
 ```
 PORT=5000
-JWT_SECRET=your-secret-key-here
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=cupangnhs
+DB_USER=root
+DB_PASSWORD=
+JWT_SECRET=a-long-random-value
 ```
+
+Tests use a separate `cupangnhs_test` database configured in `server/.env.test`. Backend tests empty that database each run.
 
 ## Building for Production
 
@@ -155,7 +178,7 @@ npm run build
 
 ## Notes
 
-- The database file (`cupang_nhs.db`) will be created automatically on first run
+- The database must exist before the first start; the backend creates and updates the tables itself
 - Default JWT secret is used for development - change it in production
 - Password reset email functionality is stubbed - implement with a real email service for production
 

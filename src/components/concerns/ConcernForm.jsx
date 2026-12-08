@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { checkConcernFiles, fetchCategoryCatalog, searchStudents, submitConcern } from '../../lib/concerns'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
 import ConcernCategorySelector from './ConcernCategorySelector'
@@ -43,8 +44,8 @@ const ConcernForm = ({ onSubmitted }) => {
   const debounceRef = useRef(null)
 
   useEffect(() => {
-    axios.get('/api/concern-metadata/categories')
-      .then(({ data }) => {
+    fetchCategoryCatalog()
+      .then((data) => {
         setCategoryGroups(data.groups || [])
         setGlobalPolicyReferences(data.globalPolicyReferences || [])
       })
@@ -63,8 +64,8 @@ const ConcernForm = ({ onSubmitted }) => {
     clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
       try {
-        const res = await axios.get(`/api/students/search?q=${encodeURIComponent(studentQuery.trim())}`)
-        const filtered = res.data.filter(s => !involvedStudents.some(i => i.id === s.id))
+        const results = await searchStudents(studentQuery.trim())
+        const filtered = results.filter(s => !involvedStudents.some(i => i.id === s.id))
         setStudentResults(filtered)
         setShowStudentDropdown(true)
       } catch {
@@ -111,30 +112,28 @@ const ConcernForm = ({ onSubmitted }) => {
       showToast('Select a concern group and a specific category.', 'error')
       return
     }
+    const fileError = checkConcernFiles(formData.files)
+    if (fileError) {
+      showToast(fileError, 'error')
+      return
+    }
     setSubmitting(true)
     try {
-      const submitData = new FormData()
-      submitData.append('title', formData.title)
-      submitData.append('description', formData.description)
-      submitData.append('category', formData.category)
-      submitData.append('incidentOccurredAt', formData.incidentOccurredAt)
-      submitData.append('incidentLocation', formData.incidentLocation)
-      submitData.append('additionalInformation', formData.additionalInformation)
-      submitData.append('safetyResponses', JSON.stringify(formData.safetyResponses))
-      if (formData.category === 'other') {
-        submitData.append('otherCategoryDetail', formData.otherCategoryDetail || '')
-      }
-
-      if (involvedStudents.length > 0) {
-        submitData.append('involvedPersons', JSON.stringify(involvedStudents.map(s => ({
+      const { failedFiles } = await submitConcern({
+        title: formData.title,
+        description: formData.description,
+        category: formData.category,
+        otherCategoryDetail: formData.category === 'other' ? formData.otherCategoryDetail : '',
+        incidentOccurredAt: formData.incidentOccurredAt,
+        incidentLocation: formData.incidentLocation,
+        additionalInformation: formData.additionalInformation,
+        safetyResponses: formData.safetyResponses,
+        involvedPersons: involvedStudents.map(s => ({
           userId: s.id,
           role: s.submittedRole || 'other',
-        }))))
-      }
-
-      formData.files.forEach((file) => submitData.append('files', file))
-
-      await axios.post('/api/concerns', submitData)
+        })),
+        files: formData.files,
+      })
 
       setFormData({
         title: '',
@@ -153,10 +152,13 @@ const ConcernForm = ({ onSubmitted }) => {
         detail: { message: `Concern submitted: ${formData.title}` }
       }))
       onSubmitted?.()
-      showToast('Concern submitted successfully!', 'success')
+      if (failedFiles.length > 0) {
+        showToast(`Concern submitted, but these attachments could not be uploaded: ${failedFiles.join(', ')}. Please bring them to the Guidance Office.`, 'error')
+      } else {
+        showToast('Concern submitted successfully!', 'success')
+      }
     } catch (error) {
-      const errorMsg = error.response?.data?.message || 'Failed to submit concern. Please try again.'
-      showToast(errorMsg, 'error')
+      showToast(errorMessage(error, 'Failed to submit concern. Please try again.'), 'error')
     } finally {
       setSubmitting(false)
     }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { createAssignment, getAssignments, listAssignableUsers } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 
 const AssignmentSection = ({ concernId, onChanged }) => {
@@ -11,11 +12,11 @@ const AssignmentSection = ({ concernId, onChanged }) => {
   const [saving, setSaving] = useState(false)
 
   const load = () => Promise.all([
-    axios.get('/api/concerns/assignees'),
-    axios.get(`/api/concerns/${concernId}/assignments`),
+    listAssignableUsers(),
+    getAssignments(concernId),
   ]).then(async ([users, history]) => {
-    const availableAssignees = users.data.assignees || []
-    const assignmentHistory = history.data.assignments || []
+    const availableAssignees = users.assignees || []
+    const assignmentHistory = history.assignments || []
       setAssignees(availableAssignees)
       if (availableAssignees.length === 1) setAssignedUserId(String(availableAssignees[0].id))
     setAssignments(assignmentHistory)
@@ -23,12 +24,9 @@ const AssignmentSection = ({ concernId, onChanged }) => {
     // Cupang NHS currently has one guidance counselor. Automatically assign
     // unassigned cases while preserving a normal assignment history record.
     if (availableAssignees.length === 1 && !assignmentHistory.some(item => !item.endedAt)) {
-      await axios.post(`/api/concerns/${concernId}/assignments`, {
-        assignedUserId: availableAssignees[0].id,
-        reason: 'Automatically assigned to the only active guidance counselor.',
-      })
-      const refreshed = await axios.get(`/api/concerns/${concernId}/assignments`)
-      setAssignments(refreshed.data.assignments || [])
+      await createAssignment(concernId, availableAssignees[0].id, 'Automatically assigned to the only active guidance counselor.')
+      const refreshed = await getAssignments(concernId)
+      setAssignments(refreshed.assignments || [])
       onChanged?.()
     }
   }).catch(() => showToast('Unable to load assignments.', 'error'))
@@ -38,13 +36,13 @@ const AssignmentSection = ({ concernId, onChanged }) => {
   const assign = async () => {
     setSaving(true)
     try {
-      await axios.post(`/api/concerns/${concernId}/assignments`, { assignedUserId, reason })
+      await createAssignment(concernId, assignedUserId, reason)
       setReason('')
       await load()
       onChanged?.()
       showToast('Case assignment recorded.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to assign case.', 'error')
+      showToast(errorMessage(error, 'Unable to assign case.'), 'error')
     } finally { setSaving(false) }
   }
 

@@ -94,8 +94,8 @@ export async function createTestProfessional(pool, role, label = role) {
     const hash = await bcrypt.hash("Staff1234!", 10);
     const unique = `${Date.now()}${Math.floor(Math.random() * 10000)}`;
     const [result] = await pool.query(
-        `INSERT INTO users (first_name, last_name, username, password_hash, role, lrn, email)
-         VALUES (?, 'Staff', ?, ?, ?, NULL, ?)`,
+        `INSERT INTO users (first_name, last_name, username, password_hash, role, lrn, email, account_status)
+         VALUES (?, 'Staff', ?, ?, ?, NULL, ?, 'active')`,
         [label, `${role}_${unique}`, hash, role, `${role}${unique}@test.com`]
     );
     const [rows] = await pool.query("SELECT * FROM users WHERE id = ?", [result.insertId]);

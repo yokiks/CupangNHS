@@ -12,9 +12,11 @@
     "test:integration": "npm --prefix server run test",
     "test:e2e": "npx playwright test",
     "uat:pdf": "node scripts/build-uat-pdf.mjs",
-    "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build"
+    "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build",
+    "test:db": "node supabase/tests/rls-check.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "axios": "^1.20.0",
     "lucide-react": "^0.555.0",
     "react": "^18.2.0",
@@ -22,15 +24,16 @@
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17",
     "@playwright/test": "^1.58.2",
     "@types/react": "^18.2.43",
     "@types/react-dom": "^18.2.17",
-    "@vitejs/plugin-react": "^4.2.1",
+    "@vitejs/plugin-react": "^6.3.1",
     "autoprefixer": "^10.4.16",
     "baseline-browser-mapping": "^2.10.11",
     "concurrently": "^8.2.2",
     "postcss": "^8.4.32",
     "tailwindcss": "^3.3.6",
-    "vite": "^5.0.8"
+    "vite": "^8.4.2"
   }
 }

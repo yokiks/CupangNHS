@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
-import { downloadProtectedFile, subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
+import { errorMessage } from '../../lib/supabase'
+import { checkConcernFiles, openConcernAttachment } from '../../lib/concerns'
+import { getConcernMessages, postConcernMessage } from '../../lib/caseWork'
+import { onConcernMessages } from '../../lib/notifications'
 
 const ACCEPTED_FILES = '.jpg,.jpeg,.png,.pdf,.doc,.docx'
 const MAX_FILES = 5
@@ -25,9 +27,9 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
 
   const load = useCallback(async () => {
     try {
-      const result = await axios.get(`/api/concerns/${concernId}/messages`)
-      setMessages(result.data.messages || [])
-      setCanReply(Boolean(result.data.canReply))
+      const result = await getConcernMessages(concernId)
+      setMessages(result.messages || [])
+      setCanReply(Boolean(result.canReply))
       // Loading the thread marks it read on the server; clear the list badge too.
       window.dispatchEvent(new CustomEvent('concern:messages-read', { detail: { concernId } }))
     } catch {
@@ -40,9 +42,8 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
   useEffect(() => {
     setLoading(true)
     load()
-    return subscribeToAuthenticatedEvents({
-      handlers: { 'concern:message': data => { if (Number(data.concernId) === Number(concernId)) load() } },
-    })
+    // Supabase Realtime; students only receive messages they may read.
+    return onConcernMessages(concernId, () => load())
   }, [concernId, load])
 
   useEffect(() => { listEndRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [messages.length])
@@ -60,13 +61,12 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
   const send = async event => {
     event.preventDefault()
     if (!body.trim()) return
+    // Checked before uploading, so a refused file isn't left in storage.
+    const fileProblem = checkConcernFiles(files)
+    if (fileProblem) { showToast(fileProblem, 'error'); return }
     setSending(true)
     try {
-      const form = new FormData()
-      form.append('body', body.trim())
-      if (isCounselor && internal) form.append('internal', 'true')
-      files.forEach(file => form.append('files', file))
-      await axios.post(`/api/concerns/${concernId}/messages`, form)
+      await postConcernMessage(concernId, { body: body.trim(), internal: isCounselor && internal, files })
       setBody('')
       setFiles([])
       setInternal(false)
@@ -74,7 +74,7 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
       await load()
       showToast(internal ? 'Internal note saved.' : 'Message sent.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to send message.', 'error')
+      showToast(errorMessage(error, 'Unable to send message.'), 'error')
     } finally {
       setSending(false)
     }
@@ -105,7 +105,7 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
             {item.attachments.length > 0 && (
               <div className="mt-2 space-y-1">
                 {item.attachments.map(file => (
-                  <button key={file.id} type="button" onClick={() => downloadProtectedFile(file.url, file.name)} className="block text-left text-xs text-blue-600 hover:underline">
+                  <button key={file.id} type="button" onClick={() => openConcernAttachment(file.id).catch(error => showToast(errorMessage(error, 'Unable to open the file.'), 'error'))} className="block text-left text-xs text-blue-600 hover:underline">
                     📎 {file.name} ({(file.size / 1024).toFixed(1)} KB)
                   </button>
                 ))}

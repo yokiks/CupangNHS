@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
+import { listAssignableUsers, listSpecialClassifications } from '../../lib/caseWork'
+import { fetchCategoryCatalog } from '../../lib/concerns'
 
 import { STAGE_LABELS } from '../../utils/caseStages'
 
@@ -39,8 +40,8 @@ const ConcernFilters = ({
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
-    axios.get('/api/concern-metadata/categories')
-      .then(({ data }) => setCategories([
+    fetchCategoryCatalog()
+      .then((data) => setCategories([
         ...(data.categories || []),
         ...(data.legacyCategories || []),
       ]))
@@ -50,11 +51,11 @@ const ConcernFilters = ({
   useEffect(() => {
     if (!isCounselor) return
     Promise.all([
-      axios.get('/api/concern-metadata/special-classifications'),
-      axios.get('/api/concerns/assignees'),
+      listSpecialClassifications(),
+      listAssignableUsers(),
     ]).then(([classificationRes, assigneeRes]) => {
-      setClassifications(classificationRes.data.classifications || [])
-      setAssignees(assigneeRes.data.assignees || [])
+      setClassifications(classificationRes.classifications || [])
+      setAssignees(assigneeRes.assignees || [])
     }).catch(() => {
       setClassifications([])
       setAssignees([])

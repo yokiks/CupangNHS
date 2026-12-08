@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import { supabase, rpc, errorMessage } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
@@ -22,6 +22,47 @@ const STATUS_OPTIONS = ['active', 'inactive', 'graduated', 'transferred', 'pendi
 
 const PAGE_SIZE = 6
 
+// Student accounts with short-lived photo links. Same filter as
+// getStudentAccounts: "all" leaves out archived, pending and rejected accounts.
+const loadAccounts = async (filterStatus) => {
+  let query = supabase
+    .from('profiles')
+    .select('id, first_name, last_name, username, lrn, email, parent_name, parent_email, parent_contact, account_status, rejection_reason, profile_photo_stored_name, created_at, updated_at')
+    .eq('role', 'student')
+    .order('created_at', { ascending: false })
+  query = filterStatus && filterStatus !== 'all'
+    ? query.eq('account_status', filterStatus)
+    : query.not('account_status', 'in', '(deleted,pending_approval,rejected)')
+  const { data, error } = await query
+  if (error) throw error
+
+  const photoPaths = data.map((row) => row.profile_photo_stored_name).filter(Boolean)
+  const photoUrls = {}
+  if (photoPaths.length) {
+    const { data: signed } = await supabase.storage.from('profile-photos').createSignedUrls(photoPaths, 3600)
+    for (const item of signed || []) {
+      if (item.signedUrl) photoUrls[item.path] = item.signedUrl
+    }
+  }
+
+  return data.map((row) => ({
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    username: row.username,
+    lrn: row.lrn,
+    email: row.email,
+    parentName: row.parent_name,
+    parentEmail: row.parent_email,
+    parentContact: row.parent_contact,
+    profilePhotoUrl: photoUrls[row.profile_photo_stored_name] || null,
+    accountStatus: row.account_status,
+    rejectionReason: row.rejection_reason,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }))
+}
+
 const StudentAccountManager = ({ onStatusUpdated }) => {
   const [statusFilter, setStatusFilter] = useState('all')
   const [accounts, setAccounts] = useState([])
@@ -37,11 +78,10 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
   const fetchAccounts = async (filterStatus = statusFilter) => {
     setLoading(true)
     try {
-      const url = filterStatus === 'all' ? '/api/auth/students' : `/api/auth/students?status=${filterStatus}`
-      const res = await axios.get(url)
-      setAccounts(res.data)
+      const rows = await loadAccounts(filterStatus)
+      setAccounts(rows)
       setSelectedStatus(
-        res.data.reduce((map, account) => {
+        rows.reduce((map, account) => {
           map[account.id] = STATUS_OPTIONS.includes(account.accountStatus)
             ? account.accountStatus
             : STATUS_OPTIONS[0]
@@ -72,14 +112,14 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
     }
     setActionLoadingId(id)
     try {
-      await axios.patch(`/api/auth/students/${id}/status`, { status: newStatus })
+      await rpc('set_student_account_status', { p_student_id: id, p_status: newStatus })
       showToast('Student account status updated.', 'success')
       fetchAccounts()
       if (onStatusUpdated) {
         onStatusUpdated()
       }
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to update status.', 'error')
+      showToast(errorMessage(error, 'Unable to update status.'), 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -98,15 +138,16 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
 
     setActionLoadingId(account.id)
     try {
-      await axios.patch(`/api/auth/students/${account.id}/status`, {
-        status: 'deleted',
-        reason: trimmedReason,
+      await rpc('set_student_account_status', {
+        p_student_id: account.id,
+        p_status: 'deleted',
+        p_reason: trimmedReason,
       })
       showToast('Student account archived.', 'success')
       fetchAccounts()
       onStatusUpdated?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to archive account.', 'error')
+      showToast(errorMessage(error, 'Unable to archive account.'), 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -118,12 +159,12 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
 
     setActionLoadingId(account.id)
     try {
-      await axios.patch(`/api/auth/students/${account.id}/status`, { status: 'inactive' })
+      await rpc('set_student_account_status', { p_student_id: account.id, p_status: 'inactive' })
       showToast('Archived account restored to inactive.', 'success')
       fetchAccounts()
       onStatusUpdated?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to restore account.', 'error')
+      showToast(errorMessage(error, 'Unable to restore account.'), 'error')
     } finally {
       setActionLoadingId(null)
     }

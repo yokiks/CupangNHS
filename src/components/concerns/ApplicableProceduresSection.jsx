@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { getProcedures, saveProcedureDecision } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 
 const ApplicableProceduresSection = ({ concernId, refreshKey, onChanged }) => {
@@ -10,8 +11,8 @@ const ApplicableProceduresSection = ({ concernId, refreshKey, onChanged }) => {
   const [manualReason, setManualReason] = useState('')
   const [savingKey, setSavingKey] = useState('')
 
-  const load = () => axios.get(`/api/concerns/${concernId}/procedures`)
-    .then(({ data }) => setWorkspace(data))
+  const load = () => getProcedures(concernId)
+    .then(data => setWorkspace(data))
     .catch(() => showToast('Unable to load applicable procedures.', 'error'))
 
   useEffect(() => { load() }, [concernId, refreshKey])
@@ -33,29 +34,16 @@ const ApplicableProceduresSection = ({ concernId, refreshKey, onChanged }) => {
     }
     setSavingKey(procedureKey)
     try {
-      if (decision === 'completed') {
-        // Validate the required checkpoints before sending the decision. This
-        // keeps the user in the procedure workspace instead of producing an
-        // avoidable 409 response from the API.
-        try {
-          const checkpointResponse = await axios.get(`/api/governance/cases/${concernId}/procedures/${procedureKey}/checkpoints`)
-          const incomplete = (checkpointResponse.data.checkpoints || []).filter(item => item.requiredForClosure && !item.completed)
-          if (incomplete.length > 0) {
-            showToast(`Complete the ${incomplete.length} required procedure checkpoint${incomplete.length === 1 ? '' : 's'} first.`, 'error')
-            return
-          }
-        } catch (error) {
-          showToast(error.response?.data?.message || 'Unable to verify procedure checkpoints.', 'error')
-          return
-        }
-      }
-      const { data } = await axios.put(`/api/concerns/${concernId}/procedures`, { procedureKey, decision, reason })
+      // save_procedure_decision refuses "completed" while required checkpoints
+      // are open. (The separate checkpoint pre-check used the governance API,
+      // which moves in slice 7.)
+      const data = await saveProcedureDecision(concernId, procedureKey, decision, reason)
       setWorkspace(data)
       setReasons(current => ({ ...current, [procedureKey]: '' }))
       showToast('Procedure decision saved.', 'success')
       onChanged?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to save procedure decision.', 'error')
+      showToast(errorMessage(error, 'Unable to save procedure decision.'), 'error')
     } finally { setSavingKey('') }
   }
 

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import {
+  createCoordination, createIntervention, createReferral, getCoordination, getInterventions,
+  getReferrals, listAssignableUsers, notifyParent, updateIntervention as saveIntervention, updateReferral as saveReferral,
+} from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 
@@ -21,25 +25,25 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
   const load = async () => {
     try {
       const [users, interventions, referrals, coordinationHistory] = await Promise.all([
-        axios.get('/api/concerns/assignees'), axios.get(`/api/concerns/${concernId}/interventions`),
-        axios.get(`/api/concerns/${concernId}/referrals`), axios.get(`/api/concerns/${concernId}/coordination`),
+        listAssignableUsers(), getInterventions(concernId), getReferrals(concernId), getCoordination(concernId),
       ])
-      const availableAssignees = users.data.assignees || []
+      const availableAssignees = users.assignees || []
       setAssignees(availableAssignees)
       if (availableAssignees.length === 1) {
         setIntervention(current => ({ ...current, responsibleUserId: String(availableAssignees[0].id) }))
       }
-      setRecords({ interventions: interventions.data.interventions || [], referrals: referrals.data.referrals || [], coordination: coordinationHistory.data.coordination || [] })
+      setRecords({ interventions: interventions.interventions || [], referrals: referrals.referrals || [], coordination: coordinationHistory.coordination || [] })
     } catch { showToast('Unable to load case action records.', 'error') }
   }
   useEffect(() => { load() }, [concernId])
 
+  const CREATE = { interventions: createIntervention, referrals: createReferral, coordination: createCoordination }
   const submit = async (kind, payload, reset) => {
     setBusy(true)
     try {
-      await axios.post(`/api/concerns/${concernId}/${kind}`, payload)
+      await CREATE[kind](concernId, payload)
       reset(); await load(); onChanged?.(); showToast(`${title(kind.slice(0, -1))} recorded.`, 'success')
-    } catch (error) { showToast(error.response?.data?.message || `Unable to record ${kind}.`, 'error') }
+    } catch (error) { showToast(errorMessage(error, `Unable to record ${kind}.`), 'error') }
     finally { setBusy(false) }
   }
   const updateIntervention = async (item, status) => {
@@ -48,7 +52,7 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
       description: item.interventionType,
       submitLabel: 'Save',
       fields: [{ name: 'outcome', label: status === 'completed' ? 'Outcome' : 'Progress or outcome note', type: 'textarea', required: status === 'completed', defaultValue: item.outcome || '' }],
-      onSubmit: values => axios.patch(`/api/concerns/${concernId}/interventions/${item.id}`, { status, outcome: values.outcome }),
+      onSubmit: values => saveIntervention(concernId, item.id, { status, outcome: values.outcome }),
     })
     if (!done) return
     await load(); onChanged?.(); showToast('Intervention updated.', 'success')
@@ -63,7 +67,7 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
         ...(status === 'completed' ? [{ name: 'outcome', label: 'Referral outcome', type: 'textarea', required: true, defaultValue: item.outcome || '' }] : []),
         { name: 'nextAction', label: 'Next action', type: 'textarea', defaultValue: item.nextAction || '' },
       ],
-      onSubmit: values => axios.patch(`/api/concerns/${concernId}/referrals/${item.id}`, {
+      onSubmit: values => saveReferral(concernId, item.id, {
         status, changeReason: values.changeReason, outcome: status === 'completed' ? values.outcome : item.outcome, nextAction: values.nextAction,
       }),
     })
@@ -79,9 +83,9 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
     if (!confirmed) return
     setBusy(true)
     try {
-      const result = await axios.post(`/api/concerns/${concernId}/notify-parent`, email)
-      setEmail({ reason: '', informationDisclosed: '', authorityOrConsentNote: '' }); await load(); showToast(result.data.message, 'success')
-    } catch (error) { await load(); showToast(error.response?.data?.message || 'Email failed; delivery attempts were recorded.', 'error') }
+      const result = await notifyParent(concernId, email)
+      setEmail({ reason: '', informationDisclosed: '', authorityOrConsentNote: '' }); await load(); showToast(result.message, 'success')
+    } catch (error) { await load(); showToast(errorMessage(error, 'Email failed; delivery attempts were recorded.'), 'error') }
     finally { setBusy(false) }
   }
   const next = status => ({ planned: ['sent', 'cancelled'], sent: ['accepted', 'declined', 'cancelled'], accepted: ['completed', 'cancelled'], declined: ['sent', 'cancelled'] }[status] || [])

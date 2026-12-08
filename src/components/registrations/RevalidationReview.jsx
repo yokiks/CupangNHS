@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
-import { downloadProtectedFile } from '../../utils/secureFiles'
+import { supabase, rpc, errorMessage } from '../../lib/supabase'
+import { openStoredFile } from '../../lib/storage'
+import { loadRosterByLrn } from './rosterLookup'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
@@ -13,6 +14,74 @@ const formatGradeSection = (gradeLevel, section) => {
   if (gradeLevel && section) return `Grade ${gradeLevel} - ${section}`
   if (gradeLevel) return `Grade ${gradeLevel}`
   return section
+}
+
+// Same rules as getExpectedNextGrade / mapRequestRow in revalidationController.js.
+const gradeNumber = (grade) => {
+  const match = String(grade || '').match(/\d{1,2}/)
+  return match ? Number.parseInt(match[0], 10) : null
+}
+const expectedNextGrade = (grade) => {
+  const number = gradeNumber(grade)
+  return number >= 7 && number < 10 ? String(number + 1) : null
+}
+const reviewTypeFor = (previousGrade, submittedGrade) => {
+  const expected = gradeNumber(expectedNextGrade(previousGrade))
+  if (!expected) return 'guidance_manual'
+  return gradeNumber(submittedGrade) > expected ? 'catch_up' : 'standard'
+}
+
+const loadPendingRequests = async () => {
+  const { data, error } = await supabase
+    .from('revalidation_requests')
+    .select('id, user_id, school_year_id, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, submitted_at, school_year:school_years(id, label), student:profiles!user_id(id, first_name, last_name, username, lrn, email, role, account_status)')
+    .eq('status', 'pending_review')
+    .order('submitted_at', { ascending: false })
+  if (error) throw error
+  const rows = data.filter((row) => row.student?.role === 'student' && row.student?.account_status === 'pending_revalidation')
+  const roster = await loadRosterByLrn(rows.map((row) => row.student.lrn))
+  return rows.map((row) => {
+    const previous = roster[row.student.lrn] || {}
+    return {
+      id: row.id,
+      submittedAt: row.submitted_at,
+      schoolYear: row.school_year ? { id: row.school_year.id, label: row.school_year.label } : null,
+      student: {
+        id: row.student.id,
+        firstName: row.student.first_name,
+        lastName: row.student.last_name,
+        username: row.student.username,
+        lrn: row.student.lrn,
+        email: row.student.email,
+      },
+      previousGradeLevel: previous.grade_level || null,
+      previousSection: previous.section || null,
+      newGradeLevel: row.grade_level,
+      newSection: row.section,
+      expectedNextGrade: expectedNextGrade(previous.grade_level),
+      reviewType: reviewTypeFor(previous.grade_level, row.grade_level),
+      schoolIdProofName: row.school_id_proof_original_name,
+      schoolIdProofPath: row.school_id_proof_stored_name,
+    }
+  })
+}
+
+const loadAwaitingStudents = async () => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, first_name, last_name, username, lrn, rejection_reason')
+    .eq('role', 'student')
+    .eq('account_status', 'pending_revalidation')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data.map((row) => ({
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    username: row.username,
+    lrn: row.lrn,
+    rejectionReason: row.rejection_reason,
+  }))
 }
 
 const RevalidationReview = ({ refreshKey, onReviewed }) => {
@@ -31,26 +100,26 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
     setLoadWarning('')
     try {
       const [requestsResult, studentsResult] = await Promise.allSettled([
-        axios.get('/api/revalidation-requests'),
-        axios.get('/api/auth/students?status=pending_revalidation'),
+        loadPendingRequests(),
+        loadAwaitingStudents(),
       ])
 
       if (requestsResult.status === 'fulfilled') {
-        setRequests(requestsResult.value.data)
+        setRequests(requestsResult.value)
       } else {
         setRequests([])
         setLoadWarning(
-          requestsResult.reason?.response?.data?.message ||
+          requestsResult.reason?.message ||
             'Submitted revalidation requests are temporarily unavailable.'
         )
       }
 
       if (studentsResult.status === 'fulfilled') {
-        setAwaitingStudents(studentsResult.value.data)
+        setAwaitingStudents(studentsResult.value)
       } else {
         setAwaitingStudents([])
         setLoadWarning(
-          studentsResult.reason?.response?.data?.message ||
+          studentsResult.reason?.message ||
             'Students awaiting revalidation are temporarily unavailable.'
         )
       }
@@ -64,15 +133,16 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
     fetchRequests()
   }, [refreshKey])
 
-  const executeAction = async (path, method, payload) => {
-    setActionLoading(path)
+  // key identifies the button that shows a busy label while this runs.
+  const executeAction = async (key, fn, params) => {
+    setActionLoading(key)
     try {
-      await axios({ url: path, method, data: payload })
+      await rpc(fn, params)
       showToast('Action completed successfully.', 'success')
       fetchRequests()
       onReviewed?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to complete action.', 'error')
+      showToast(errorMessage(error, 'Unable to complete action.'), 'error')
     } finally {
       setActionLoading(null)
     }
@@ -81,7 +151,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   const handleApprove = async (id) => {
     const confirmed = await openDialog({ title: 'Approve revalidation?', description: 'The student will be active for the current school year.', submitLabel: 'Approve' })
     if (!confirmed) return
-    executeAction(`/api/revalidation-requests/${id}/approve`, 'patch')
+    executeAction(`approve-${id}`, 'approve_revalidation', { p_request_id: id })
   }
 
   const handleReject = async (id) => {
@@ -92,7 +162,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
       fields: [{ name: 'reason', label: 'Reason for rejection', type: 'textarea', help: 'Shared with the student so they know what to resubmit.' }],
     })
     if (!values) return
-    executeAction(`/api/revalidation-requests/${id}/reject`, 'patch', { reason: values.reason })
+    executeAction(`reject-${id}`, 'reject_revalidation', { p_request_id: id, p_reason: values.reason || null })
   }
 
   const pagedRequests = useMemo(() => {
@@ -194,10 +264,11 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                   </div>
 
                   <div className="flex flex-col gap-3 lg:items-end">
-                    {request.schoolIdProofUrl ? (
+                    {request.schoolIdProofPath ? (
                       <button
                         type="button"
-                        onClick={() => downloadProtectedFile(request.schoolIdProofUrl, request.schoolIdProofName || 'enrollment-document')}
+                        onClick={() => openStoredFile('school-id-proofs', request.schoolIdProofPath, request.schoolIdProofName || 'enrollment-document')
+                          .catch((error) => showToast(error.message, 'error'))}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Updated School ID / Enrollment Proof
@@ -247,18 +318,18 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                   <button
                     type="button"
                     onClick={() => handleApprove(request.id)}
-                    disabled={actionLoading === `/api/revalidation-requests/${request.id}/approve`}
+                    disabled={actionLoading === `approve-${request.id}`}
                     className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-50"
                   >
-                    {actionLoading === `/api/revalidation-requests/${request.id}/approve` ? 'Approving...' : 'Approve'}
+                    {actionLoading === `approve-${request.id}` ? 'Approving...' : 'Approve'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleReject(request.id)}
-                    disabled={actionLoading === `/api/revalidation-requests/${request.id}/reject`}
+                    disabled={actionLoading === `reject-${request.id}`}
                     className="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50"
                   >
-                    {actionLoading === `/api/revalidation-requests/${request.id}/reject` ? 'Rejecting...' : 'Reject'}
+                    {actionLoading === `reject-${request.id}` ? 'Rejecting...' : 'Reject'}
                   </button>
                 </div>
               </div>

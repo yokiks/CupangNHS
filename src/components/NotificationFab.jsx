@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
-import { subscribeToAuthenticatedEvents } from '../utils/secureFiles'
+import {
+  getMyNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  onMyNotifications,
+} from '../lib/notifications'
 
 const STATUS_TEXT_COLORS = {
   pending: 'text-gray-800',
@@ -32,24 +36,8 @@ const NotificationFab = () => {
       refresh(false)
     }, 30000)
 
-    const unsubscribe = subscribeToAuthenticatedEvents({
-      handlers: {
-        'notification:new': (data) => {
-          const local = {
-            id: `sse-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            message: data.message || 'Update',
-            urgent: Boolean(data.urgent),
-            urgentAlertId: data.urgentAlertId || null,
-            read: false,
-            createdAt: new Date().toISOString()
-          }
-          setNotifications(prev => [local, ...prev])
-          setUnreadCount(prev => prev + 1)
-        },
-        'concern:statusUpdate': () => refresh(false),
-        'concern:new': () => refresh(false),
-      },
-    })
+    // Supabase Realtime: reload the list whenever a notification arrives.
+    const unsubscribe = onMyNotifications(() => refresh(false))
 
     const onExternalRefresh = () => refresh(false)
     const onPush = (e) => {
@@ -76,12 +64,9 @@ const NotificationFab = () => {
   const refresh = async (withPanel = false) => {
     try {
       setLoading(withPanel)
-      const [countRes, listRes] = await Promise.all([
-        axios.get('/api/notifications/unread/count'),
-        axios.get('/api/notifications'),
-      ])
-      setUnreadCount(countRes.data.count || 0)
-      setNotifications(listRes.data || [])
+      const result = await getMyNotifications()
+      setUnreadCount(result?.unreadCount || 0)
+      setNotifications(result?.notifications || [])
     } catch (e) {
       // Silent fail; UI should not break
       // console.error(e)
@@ -92,7 +77,7 @@ const NotificationFab = () => {
 
   const markAsRead = async (id) => {
     try {
-      await axios.patch(`/api/notifications/${id}/read`)
+      await markNotificationRead(id)
       refresh()
     } catch (e) {
       // ignore
@@ -101,7 +86,7 @@ const NotificationFab = () => {
 
   const markAllAsRead = async () => {
     try {
-      await axios.patch('/api/notifications/read-all')
+      await markAllNotificationsRead()
       refresh()
     } catch (e) {
       // ignore

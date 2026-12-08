@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
-import { useSearchParams, Link, useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import PageBackground from '../components/PageBackground'
+import { supabase, openedFromRecoveryLink, authLinkError } from '../lib/supabase'
+
+const INVALID_LINK = 'This reset link is invalid or has expired. Please request a new one.'
 
 const ResetPassword = () => {
-  const [searchParams] = useSearchParams()
-  const token = searchParams.get('token') || ''
   const navigate = useNavigate()
 
   const [password, setPassword] = useState('')
@@ -20,30 +20,32 @@ const ResetPassword = () => {
   const [showConfirm, setShowConfirm] = useState(false)
   const [tokenStatus, setTokenStatus] = useState('checking') // 'checking' | 'valid' | 'invalid'
 
+  // The link from the email signs the user in for a short "recovery" session.
+  // Supabase reads it from the URL while the app loads.
   useEffect(() => {
-    if (!token) {
+    if (authLinkError) {
+      setTokenStatus('invalid')
+      setShowError(INVALID_LINK)
+      return
+    }
+    if (!openedFromRecoveryLink) {
       setTokenStatus('invalid')
       setShowError('No reset token found in the URL. Please use the link from your email.')
       return
     }
 
     let cancelled = false
-    axios
-      .get(`/api/auth/validate-reset-token?token=${encodeURIComponent(token)}`)
-      .then(() => {
-        if (!cancelled) setTokenStatus('valid')
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setTokenStatus('invalid')
-          setShowError(
-            err.response?.data?.message ||
-              'This reset link is invalid or has expired. Please request a new one.'
-          )
-        }
-      })
+    supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return
+      if (data.session) {
+        setTokenStatus('valid')
+      } else {
+        setTokenStatus('invalid')
+        setShowError(INVALID_LINK)
+      }
+    })
     return () => { cancelled = true }
-  }, [token])
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -65,11 +67,18 @@ const ResetPassword = () => {
 
     setLoading(true)
     try {
-      const res = await axios.post('/api/auth/reset-password', { token, newPassword: password })
-      setMessage(res.data.message || 'Password reset successful. You may now log in.')
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) throw error
+      // Like Express, the new password is used by logging in again.
+      await supabase.auth.signOut({ scope: 'local' })
+      setMessage('Password reset successful. You may now log in.')
       setTimeout(() => navigate('/login'), 2000)
     } catch (err) {
-      setShowError(err.response?.data?.message || 'Unable to reset password. Please try again.')
+      setShowError(
+        err?.code === 'same_password'
+          ? 'Your new password must be different from your old password.'
+          : err?.message || 'Unable to reset password. Please try again.'
+      )
     } finally {
       setLoading(false)
     }

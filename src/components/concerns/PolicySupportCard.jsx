@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
+import { fetchCategoryProcedures } from '../../lib/concerns'
 
 const PROCEDURE_TYPES = new Set(['school_procedure', 'referral_procedure'])
 const REFERENCE_TYPES = new Set(['law', 'deped_policy'])
@@ -16,24 +16,22 @@ const PolicySupportCard = ({ categoryKey, globalPolicyReferences = [] }) => {
       return undefined
     }
 
-    const controller = new AbortController()
+    let cancelled = false
     setLoading(true)
     setError('')
-    axios.get(`/api/concern-metadata/categories/${encodeURIComponent(categoryKey)}/procedures`, {
-      signal: controller.signal,
-    })
-      .then(({ data: responseData }) => setData(responseData))
-      .catch((requestError) => {
-        if (requestError.code !== 'ERR_CANCELED') {
+    fetchCategoryProcedures(categoryKey)
+      .then((responseData) => { if (!cancelled) setData(responseData) })
+      .catch(() => {
+        if (!cancelled) {
           setData(null)
           setError('Support information is temporarily unavailable. You can still complete the concern form.')
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!cancelled) setLoading(false)
       })
 
-    return () => controller.abort()
+    return () => { cancelled = true }
   }, [categoryKey])
 
   const supportItems = useMemo(() => (data?.policiesAndProcedures || [])
