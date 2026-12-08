@@ -4,14 +4,20 @@
 // createCaseWorkspace({ db, concernId, toast, emit }) takes its dependencies
 // so tests can pass fakes; CaseProvider (src/context/CaseContext.jsx) builds
 // the real one.
-//   db         a Supabase client (rpc)
+//   db         a Supabase client (rpc, and functions.invoke for the parent
+//              email)
 //   concernId  the case
 //   toast      (message, type) => void, for the success and error toasts
 //   emit       (eventName) => void, sends a window event
 //
-// State: { caseData, nextStep, closureReview, busy, loading, error }.
+// State: { caseData, nextStep, closureReview, procedures, busy, loading, error }.
 // Every save goes through run(), which reloads the case afterwards; nothing
 // is patched by hand.
+//
+// Two lookups are loaded on first use and kept for the workspace's lifetime:
+//   assignees()       the counselors a case can be assigned to (a promise)
+//   loadProcedures()  fills state.procedures; actions marked procedures: true
+//                     refresh it once it has been loaded
 import { nextStep } from './rules'
 
 // Sent after every successful save, until the live-updates module replaces
@@ -23,6 +29,7 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     caseData: null,
     nextStep: null,
     closureReview: null,
+    procedures: null,
     busy: null,
     loading: true,
     error: null,
@@ -38,6 +45,49 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     if (error) throw Object.assign(new Error(error.message || 'Request failed.'), { code: error.code, cause: error })
     return data
   }
+
+  // An Edge Function call. A refusal carries its message in the JSON body;
+  // without one the error message is empty, so run() shows the action's own.
+  const invoke = async (name, body) => {
+    const { data, error } = await db.functions.invoke(name, { body })
+    if (error) {
+      let message = ''
+      try {
+        message = (await error.context.json())?.message || message
+      } catch {
+        // Network failure: no body to read.
+      }
+      throw Object.assign(new Error(message), { cause: error })
+    }
+    return data
+  }
+
+  let assigneeList = null
+  const assignees = () => {
+    if (!assigneeList) {
+      assigneeList = rpc('list_assignable_users').then(
+        (result) => result?.assignees || [],
+        (error) => { assigneeList = null; throw error }
+      )
+    }
+    return assigneeList
+  }
+
+  let proceduresLoaded = false
+  let latestProcedures = 0
+  let pendingProcedures = null
+  const fetchProcedures = () => {
+    proceduresLoaded = true
+    const load = ++latestProcedures
+    const request = rpc('get_procedures', { p_concern_id: concernId }).then((procedures) => {
+      if (load === latestProcedures) setState({ procedures })
+      return procedures
+    }).finally(() => { if (pendingProcedures === request) pendingProcedures = null })
+    pendingProcedures = request
+    return request
+  }
+  // Sections that ask at the same time share one request.
+  const loadProcedures = () => pendingProcedures || fetchProcedures()
 
   // Only the newest reload is applied: an older answer that arrives late is
   // dropped.
@@ -66,6 +116,7 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
   //   events     window events to send after it succeeds (default
   //              notifications:refresh)
   //   closureReview  true when the result is a closure review to keep
+  //   procedures true when it changes the case's procedures
   // }
   // options: { success, error } toasts.
   //   success  shown after the save: a message, or (result) => message or
@@ -78,18 +129,18 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     setState({ busy: action.key, closureReview: null })
     let result
     try {
-      result = await action.perform({ rpc, concernId })
+      result = await action.perform({ rpc, invoke, concernId })
     } catch (error) {
       if (errorMessage !== false) toast(error?.message || errorMessage || 'Unable to save. Please try again.', 'error')
       done(action.key)
       throw error
     }
-    try {
-      await reload()
-    } catch {
-      // The save worked; the reload error is in state.error and the next
-      // reload may succeed.
-    }
+    // The save worked; a reload error is in state.error (or, for the
+    // procedures, shows on the next load) and the next reload may succeed.
+    await Promise.all([
+      reload().catch(() => {}),
+      action.procedures && proceduresLoaded ? fetchProcedures().catch(() => {}) : null,
+    ])
     if (action.closureReview) setState({ closureReview: result })
     for (const name of action.events || DEFAULT_EVENTS) emit(name)
     const shown = typeof success === 'function' ? success(result) : success
@@ -107,5 +158,7 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
     },
     reload,
     run,
+    assignees,
+    loadProcedures,
   }
 }

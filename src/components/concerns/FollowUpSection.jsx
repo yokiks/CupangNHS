@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { getCaseFollowUps, listAssignableUsers } from '../../lib/caseWork'
+import { getCaseFollowUps } from '../../lib/caseWork'
 import { caseActions } from '../../lib/caseWorkspace'
-import { useCase } from '../../context/CaseContext'
+import { useAssignees, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog, toLocalInputValue } from '../FormDialog'
 
@@ -11,22 +11,15 @@ const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g,
 const FollowUpSection = () => {
   const { showToast } = useToast()
   const { concernId, caseData, run, busy } = useCase()
-  const [assignees, setAssignees] = useState([])
+  const assignees = useAssignees()
   const [followUps, setFollowUps] = useState([])
   const [form, setForm] = useState(emptyForm)
   const openDialog = useFormDialog()
 
+  // One counselor: they own every follow-up.
   useEffect(() => {
-    listAssignableUsers()
-      .then(users => {
-        const availableAssignees = users.assignees || []
-        setAssignees(availableAssignees)
-        if (availableAssignees.length === 1) {
-          setForm(current => ({ ...current, assignedOwnerId: String(availableAssignees[0].id) }))
-        }
-      })
-      .catch(() => showToast('Unable to load follow-ups.', 'error'))
-  }, [concernId, showToast])
+    if (assignees.length === 1) setForm(current => ({ ...current, assignedOwnerId: String(assignees[0].id) }))
+  }, [assignees])
 
   // The follow-up list reloads whenever the case does (after every save).
   useEffect(() => {

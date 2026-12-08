@@ -1,66 +1,58 @@
-import { useEffect, useState } from 'react'
-import { errorMessage } from '../../lib/supabase'
-import { createAssignment, getAssignments, listAssignableUsers } from '../../lib/caseWork'
+import { useEffect, useRef, useState } from 'react'
+import { getAssignments } from '../../lib/caseWork'
+import { caseActions } from '../../lib/caseWorkspace'
+import { useAssignees, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 
-const AssignmentSection = ({ concernId, onChanged }) => {
+const AssignmentSection = () => {
   const { showToast } = useToast()
-  const [assignees, setAssignees] = useState([])
-  const [assignments, setAssignments] = useState([])
-  const [assignedUserId, setAssignedUserId] = useState('')
+  const { concernId, caseData, run, busy } = useCase()
+  const assignees = useAssignees()
+  // null until the history loads, so the automatic assignment below waits for it.
+  const [assignments, setAssignments] = useState(null)
+  const [chosenUserId, setChosenUserId] = useState('')
   const [reason, setReason] = useState('')
-  const [saving, setSaving] = useState(false)
+  const saving = busy === 'assign-case'
+  const onlyAssignee = assignees.length === 1 ? assignees[0] : null
+  const assignedUserId = onlyAssignee ? String(onlyAssignee.id) : chosenUserId
 
-  const load = () => Promise.all([
-    listAssignableUsers(),
-    getAssignments(concernId),
-  ]).then(async ([users, history]) => {
-    const availableAssignees = users.assignees || []
-    const assignmentHistory = history.assignments || []
-      setAssignees(availableAssignees)
-      if (availableAssignees.length === 1) setAssignedUserId(String(availableAssignees[0].id))
-    setAssignments(assignmentHistory)
+  // The history reloads whenever the case does (after every save).
+  useEffect(() => {
+    getAssignments(concernId)
+      .then(history => setAssignments(history.assignments || []))
+      .catch(() => showToast('Unable to load assignments.', 'error'))
+  }, [concernId, caseData, showToast])
 
-    // Cupang NHS currently has one guidance counselor. Automatically assign
-    // unassigned cases while preserving a normal assignment history record.
-    if (availableAssignees.length === 1 && !assignmentHistory.some(item => !item.endedAt)) {
-      await createAssignment(concernId, availableAssignees[0].id, 'Automatically assigned to the only active guidance counselor.')
-      const refreshed = await getAssignments(concernId)
-      setAssignments(refreshed.assignments || [])
-      onChanged?.()
-    }
-  }).catch(() => showToast('Unable to load assignments.', 'error'))
+  // Cupang NHS currently has one guidance counselor. Assign an unassigned case
+  // to them automatically, once, keeping a normal assignment history record.
+  const autoAssigned = useRef(false)
+  useEffect(() => {
+    if (!onlyAssignee || !assignments || autoAssigned.current) return
+    if (assignments.some(item => !item.endedAt)) return
+    autoAssigned.current = true
+    run(caseActions.assignCase(onlyAssignee.id, 'Automatically assigned to the only active guidance counselor.'), { error: 'Unable to assign case.' })
+      .catch(() => {})
+  }, [onlyAssignee, assignments, run])
 
-  useEffect(() => { load() }, [concernId])
+  const assign = () => run(caseActions.assignCase(assignedUserId, reason), { success: 'Case assignment recorded.', error: 'Unable to assign case.' })
+    .then(() => setReason(''), () => {})
 
-  const assign = async () => {
-    setSaving(true)
-    try {
-      await createAssignment(concernId, assignedUserId, reason)
-      setReason('')
-      await load()
-      onChanged?.()
-      showToast('Case assignment recorded.', 'success')
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to assign case.'), 'error')
-    } finally { setSaving(false) }
-  }
-
-  const active = assignments.find(item => !item.endedAt)
+  const history = assignments || []
+  const active = history.find(item => !item.endedAt)
   // One counselor who already owns the case: nothing to decide, so stay out of the way.
-  if (assignees.length === 1 && active && assignments.length === 1) return null
+  if (onlyAssignee && active && history.length === 1) return null
 
   return (
     <section className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
       <h3 className="font-bold text-blue-900">Case owner</h3>
       {active && <p className="mt-2 text-sm text-blue-900"><span className="font-semibold">Current owner:</span> {active.assignedUserName}</p>}
-      {!(assignees.length === 1 && active) && <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-[1fr_2fr_auto]">
-        {assignees.length === 1 ? (
+      {!(onlyAssignee && active) && <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-[1fr_2fr_auto]">
+        {onlyAssignee ? (
           <div className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm text-blue-900">
-            Automatically assigned to <span className="font-bold">{assignees[0].firstName} {assignees[0].lastName}</span>
+            Automatically assigned to <span className="font-bold">{onlyAssignee.firstName} {onlyAssignee.lastName}</span>
           </div>
         ) : (
-          <select value={assignedUserId} onChange={e => setAssignedUserId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          <select value={chosenUserId} onChange={e => setChosenUserId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
             <option value="">Select guidance assignee</option>
             {assignees.map(user => <option key={user.id} value={user.id}>{user.firstName} {user.lastName}</option>)}
           </select>
@@ -68,11 +60,11 @@ const AssignmentSection = ({ concernId, onChanged }) => {
         <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Assignment or reassignment reason" maxLength="5000" className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
         <button type="button" onClick={assign} disabled={saving || !assignedUserId || !reason.trim()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Assigning...' : 'Assign'}</button>
       </div>}
-      {assignments.length > 0 && (
+      {history.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-semibold text-blue-900">Assignment history ({assignments.length})</summary>
+          <summary className="cursor-pointer font-semibold text-blue-900">Assignment history ({history.length})</summary>
           <ul className="mt-2 space-y-2">
-            {assignments.map(item => <li key={item.id} className="rounded-lg border border-blue-100 bg-white p-2"><span className="font-semibold">{item.assignedUserName}</span> — {item.reason}<br /><span className="text-xs text-gray-500">{new Date(item.assignedAt).toLocaleString()}{item.endedAt ? ` to ${new Date(item.endedAt).toLocaleString()}` : ' — active'}</span></li>)}
+            {history.map(item => <li key={item.id} className="rounded-lg border border-blue-100 bg-white p-2"><span className="font-semibold">{item.assignedUserName}</span> — {item.reason}<br /><span className="text-xs text-gray-500">{new Date(item.assignedAt).toLocaleString()}{item.endedAt ? ` to ${new Date(item.endedAt).toLocaleString()}` : ' — active'}</span></li>)}
           </ul>
         </details>
       )}

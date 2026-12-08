@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeSupabase } from '../../test/fakeSupabase'
 import { createCaseWorkspace } from './createCaseWorkspace'
+import * as caseActions from './actions'
 import { acknowledgeUrgentAlert, saveReport } from './actions'
 
 // A case whose report the fake database keeps, so a reload sees each save.
@@ -131,5 +132,88 @@ describe('run', () => {
     expect(workspace.getState().closureReview).toEqual(review)
     await workspace.run({ key: 'other', perform: async () => null })
     expect(workspace.getState().closureReview).toBeNull()
+  })
+})
+
+describe('assignees', () => {
+  it('loads the counselor list once and shares it', async () => {
+    const { workspace, db } = setup({ rpc: { list_assignable_users: () => ({ assignees: [{ id: 'c1' }] }) } })
+    const [first, second] = await Promise.all([workspace.assignees(), workspace.assignees()])
+    expect(first).toEqual([{ id: 'c1' }])
+    expect(second).toBe(first)
+    expect(db.calls.filter((call) => call.name === 'list_assignable_users')).toHaveLength(1)
+  })
+
+  it('tries again after a failed load', async () => {
+    let fail = true
+    const { workspace } = setup({ rpc: { list_assignable_users: () => { if (fail) throw new Error('Offline.'); return { assignees: [] } } } })
+    await expect(workspace.assignees()).rejects.toThrow('Offline.')
+    fail = false
+    await expect(workspace.assignees()).resolves.toEqual([])
+  })
+})
+
+describe('procedures', () => {
+  const procedureSetup = () => {
+    let version = 0
+    return setup({
+      rpc: {
+        get_procedures: () => ({ procedures: [{ key: 'anti_bullying', version }], availableProcedures: [] }),
+        save_procedure_decision: () => { version += 1; return {} },
+        save_case_report: () => ({}),
+      },
+    })
+  }
+  const procedureLoads = (db) => db.calls.filter((call) => call.name === 'get_procedures').length
+
+  it('are loaded on first use, sharing a request already in flight', async () => {
+    const { workspace, db } = procedureSetup()
+    expect(workspace.getState().procedures).toBeNull()
+    await Promise.all([workspace.loadProcedures(), workspace.loadProcedures()])
+    expect(procedureLoads(db)).toBe(1)
+    expect(workspace.getState().procedures.procedures[0].version).toBe(0)
+  })
+
+  it('refresh after an action that changes them, once they have been loaded', async () => {
+    const { workspace, db } = procedureSetup()
+    await workspace.run(caseActions.decideProcedure('anti_bullying', 'confirmed', ''))
+    expect(procedureLoads(db)).toBe(0)
+    await workspace.loadProcedures()
+    await workspace.run(caseActions.decideProcedure('anti_bullying', 'confirmed', ''))
+    expect(procedureLoads(db)).toBe(2)
+    expect(workspace.getState().procedures.procedures[0].version).toBe(2)
+    await workspace.run(saveReport({}))
+    expect(procedureLoads(db)).toBe(2)
+  })
+})
+
+describe('the parent email', () => {
+  const emailSetup = (invoke) => {
+    const db = fakeSupabase({ rpc: { get_case_report: () => ({ concern: { id: 7 } }) } })
+    db.functions = { invoke: vi.fn(invoke) }
+    const toast = vi.fn()
+    return { db, toast, workspace: createCaseWorkspace({ db, concernId: 7, toast }) }
+  }
+  const form = { reason: 'r', informationDisclosed: 'i', authorityOrConsentNote: 'a' }
+
+  it('calls notify-parent with the case and the documented reason', async () => {
+    const { db, workspace, toast } = emailSetup(async () => ({ data: { message: 'Sent to 2 addresses.' }, error: null }))
+    await workspace.run(caseActions.emailParent(form), { success: (result) => result.message })
+    expect(db.functions.invoke).toHaveBeenCalledWith('notify-parent', { body: { concernId: 7, ...form } })
+    expect(toast).toHaveBeenCalledWith('Sent to 2 addresses.', 'success')
+  })
+
+  it("shows the function's own refusal message", async () => {
+    const error = { context: { json: async () => ({ message: 'No parent email on file.' }) } }
+    const { workspace, toast } = emailSetup(async () => ({ data: null, error }))
+    await expect(workspace.run(caseActions.emailParent(form), { error: 'Email failed.' })).rejects.toThrow('No parent email on file.')
+    expect(toast).toHaveBeenCalledWith('No parent email on file.', 'error')
+  })
+
+  it('falls back to the action message when there is no body to read', async () => {
+    const error = { context: { json: async () => { throw new Error('no body') } } }
+    const { workspace, toast } = emailSetup(async () => ({ data: null, error }))
+    await expect(workspace.run(caseActions.emailParent(form), { error: 'Email failed.' })).rejects.toThrow()
+    expect(toast).toHaveBeenCalledWith('Email failed.', 'error')
   })
 })
