@@ -12,22 +12,28 @@ import PublicOnlyRoute from './components/PublicOnlyRoute'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { DialogProvider } from './components/FormDialog'
+import { listenForPreloadErrors, withStaleBuildReload } from './lib/staleBuild'
 import './index.css'
+
+// A tab opened before a deploy asks for chunks that no longer exist.
+// Reload once so it picks up the new build instead of going blank.
+listenForPreloadErrors()
+const page = (load) => lazy(withStaleBuildReload(load))
 
 // Keep the public shell small and load feature-heavy pages only when visited.
 // Dashboard and student-profile views include the largest concern-management
 // workspaces, so lazy loading them improves the first page load substantially.
-const Home = lazy(() => import('./pages/Home'))
-const About = lazy(() => import('./pages/About'))
-const Concerns = lazy(() => import('./pages/Concerns'))
-const Login = lazy(() => import('./pages/Login'))
-const Register = lazy(() => import('./pages/Register'))
-const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
-const ResetPassword = lazy(() => import('./pages/ResetPassword'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const StudentProfile = lazy(() => import('./pages/StudentProfile'))
-const Revalidation = lazy(() => import('./pages/Revalidation'))
-const SchoolYears = lazy(() => import('./pages/SchoolYears'))
+const Home = page(() => import('./pages/Home'))
+const About = page(() => import('./pages/About'))
+const Concerns = page(() => import('./pages/Concerns'))
+const Login = page(() => import('./pages/Login'))
+const Register = page(() => import('./pages/Register'))
+const ForgotPassword = page(() => import('./pages/ForgotPassword'))
+const ResetPassword = page(() => import('./pages/ResetPassword'))
+const Dashboard = page(() => import('./pages/Dashboard'))
+const StudentProfile = page(() => import('./pages/StudentProfile'))
+const Revalidation = page(() => import('./pages/Revalidation'))
+const SchoolYears = page(() => import('./pages/SchoolYears'))
 
 const router = createBrowserRouter(
   createRoutesFromElements(
