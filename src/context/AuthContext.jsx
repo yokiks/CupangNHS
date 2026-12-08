@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
-import { supabase, errorMessage, rpc } from '../lib/supabase'
-import { signedUrl, uploadSchoolIdProof } from '../lib/storage'
+import { supabase, errorMessage } from '../lib/supabase'
+import { accounts, canUseSystem } from '../lib/accounts'
 
 const AuthContext = createContext()
 // Pages outside the Supabase slices still call the Express API.
@@ -15,79 +15,8 @@ export const useAuth = () => {
   return context
 }
 
-// Same rule as can_use_system() in the database and canAccountUseSystem in
-// the Express app.
-const SESSION_STATUSES = new Set(['active', 'pending_revalidation', 'inactive'])
-export const canAccountUseSystem = (role, status) =>
-  role === 'guidance_counselor' || SESSION_STATUSES.has(status || 'active')
-
 const SESSION_ENDED = 'Your session has ended. Please sign in again.'
 const REGISTERED = 'Registration submitted and pending approval by the guidance counselor.'
-
-// Reads the signed-in user's profile and shapes it like the Express /me
-// response, so the rest of the app keeps working unchanged.
-const loadProfileUser = async (userId) => {
-  const { data: profile, error } = await supabase
-    .from('profiles')
-    .select('*, last_validated_school_year:school_years!last_validated_school_year_id(id, label)')
-    .eq('id', userId)
-    .maybeSingle()
-  if (error) throw error
-  if (!profile) return null
-
-  let gradeLevel = null
-  let section = null
-  let schoolYear = profile.last_validated_school_year || null
-
-  if (profile.lrn) {
-    const { data: roster } = await supabase
-      .from('student_records')
-      .select('grade_level, section')
-      .eq('lrn', profile.lrn)
-      .maybeSingle()
-    gradeLevel = roster?.grade_level || null
-    section = roster?.section || null
-  }
-
-  // Same fallback as applyEnrollmentHistoryFallback in Express.
-  if (profile.role === 'student' && !(gradeLevel && section && schoolYear?.label)) {
-    const { data: history } = await supabase
-      .from('enrollment_validation_history')
-      .select('school_year_id, school_year_label, grade_level, section')
-      .eq('student_id', userId)
-      .order('validated_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (history) {
-      gradeLevel = gradeLevel || history.grade_level
-      section = section || history.section
-      if (!schoolYear?.label && history.school_year_id) {
-        schoolYear = { id: history.school_year_id, label: history.school_year_label }
-      }
-    }
-  }
-
-  return {
-    id: profile.id,
-    firstName: profile.first_name,
-    lastName: profile.last_name,
-    username: profile.username,
-    lrn: profile.lrn,
-    role: profile.role,
-    email: profile.email || null,
-    parentName: profile.parent_name || null,
-    parentEmail: profile.parent_email || null,
-    parentContact: profile.parent_contact || null,
-    gradeLevel,
-    section,
-    lastValidatedSchoolYear: schoolYear?.id ? { id: schoolYear.id, label: schoolYear.label } : null,
-    accountStatus: profile.account_status || 'active',
-    rejectionReason: profile.rejection_reason || null,
-    profilePhotoPath: profile.profile_photo_stored_name || null,
-    profilePhotoUrl: await signedUrl('profile-photos', profile.profile_photo_stored_name),
-  }
-}
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
@@ -110,11 +39,11 @@ export const AuthProvider = ({ children }) => {
     const onResetPage = window.location.pathname === '/reset-password'
     let profileUser = null
     try {
-      profileUser = await loadProfileUser(session.user.id)
+      profileUser = await accounts.loadAccount(session.user.id)
     } catch (error) {
       console.error('Unable to load profile:', error)
     }
-    if (profileUser && canAccountUseSystem(profileUser.role, profileUser.accountStatus)) {
+    if (canUseSystem(profileUser)) {
       setUser(profileUser)
       return profileUser
     }
@@ -196,89 +125,16 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
-  // Student sign-up. Mirrors registerUser in Express, in four steps:
-  //   1. check the username, LRN and email are free (same messages as Express)
-  //   2. create the Auth user; a trigger creates the pending profile
-  //   3. shrink and upload the school ID, then record it on the profile
-  //   4. save grade and section to the LRN roster
-  // The new account then signs out: it can't log in until a counselor approves.
-  // If step 3 or 4 fails, sending the same form again resumes from step 3.
+  // Student sign-up (see accounts.register). The new account is signed out
+  // afterwards, so this context ignores the auth events it causes.
   const register = async (form) => {
     busyRef.current = true
-    let signedIn = false
     try {
-      const conflict = await rpc('registration_conflict', {
-        p_username: form.username,
-        p_lrn: form.lrn,
-        p_email: form.email,
-      })
-      if (conflict) return { success: false, message: conflict }
-
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: form.email,
-        password: form.password,
-        options: {
-          data: {
-            first_name: form.firstName,
-            last_name: form.lastName,
-            username: form.username,
-            lrn: form.lrn,
-            parent_name: form.parentName,
-            parent_email: form.parentEmail,
-            parent_contact: form.parentContact,
-          },
-        },
-      })
-
-      let session = signUpData?.session || null
-      if (signUpError) {
-        const alreadyExists = signUpError.code === 'user_already_exists' || /already registered/i.test(signUpError.message || '')
-        if (!alreadyExists) {
-          return {
-            success: false,
-            message: /database error/i.test(signUpError.message || '')
-              ? 'Unable to create your account. Please check your details and try again.'
-              : errorMessage(signUpError, 'Registration failed'),
-          }
-        }
-        // registration_conflict allowed this, so it is the same person's
-        // unfinished sign-up: continue it if the password matches.
-        const { data: resumed, error: resumeError } = await supabase.auth.signInWithPassword({
-          email: form.email,
-          password: form.password,
-        })
-        if (resumeError) return { success: false, message: 'Username, LRN, or email already exists.' }
-        session = resumed.session
-      }
-      if (!session) {
-        return {
-          success: false,
-          message: 'Your account was created, but sign-up could not continue. Please ask the guidance office to check that email confirmation is turned off.',
-        }
-      }
-      signedIn = true
-
-      const proof = await uploadSchoolIdProof(session.user.id, form.schoolIdProof)
-      await rpc('record_school_id_proof', {
-        p_path: proof.path,
-        p_original_name: proof.originalName,
-        p_mime: proof.mime,
-        p_size: proof.size,
-      })
-      await rpc('upsert_my_student_record', {
-        p_grade_level: form.gradeLevel,
-        p_section: form.section,
-      })
+      await accounts.register(form)
       return { success: true, message: REGISTERED }
     } catch (error) {
-      return {
-        success: false,
-        message: signedIn
-          ? `${errorMessage(error, 'Unable to upload your school ID.')} Your account was created; submit this form again with the same details to finish registering.`
-          : errorMessage(error, 'Registration failed'),
-      }
+      return { success: false, message: errorMessage(error, 'Registration failed'), fieldErrors: error.fieldErrors }
     } finally {
-      if (signedIn) await supabase.auth.signOut({ scope: 'local' })
       setUser(null)
       busyRef.current = false
     }
