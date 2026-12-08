@@ -96,6 +96,16 @@ describe('withStaleBuildReload', () => {
     expect(win.location.reload).toHaveBeenCalledTimes(1)
   })
 
+  it('stays pending when Vite resolved nothing because a reload already started', async () => {
+    const win = fakeWindow()
+    const result = withStaleBuildReload(() => Promise.resolve(undefined), win)()
+    const winner = await Promise.race([
+      result.then(() => 'settled', () => 'settled'),
+      new Promise((r) => setTimeout(() => r('pending'), 10)),
+    ])
+    expect(winner).toBe('pending')
+  })
+
   it('rethrows the chunk error when it already reloaded', async () => {
     const win = fakeWindow()
     win.store.set(RELOAD_KEY, String(Date.now()))

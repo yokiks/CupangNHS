@@ -54,12 +54,18 @@ export function isChunkLoadError(error) {
 // keeps the Suspense fallback showing while the page reloads.
 export function withStaleBuildReload(load, win = window) {
   return () =>
-    load().catch((error) => {
-      if (isChunkLoadError(error) && reloadOnce(win)) {
-        return new Promise(() => {})
+    load().then(
+      (module) =>
+        // Vite resolves the import with nothing when our vite:preloadError
+        // listener has already started a reload and prevented the error.
+        module === undefined ? new Promise(() => {}) : module,
+      (error) => {
+        if (isChunkLoadError(error) && reloadOnce(win)) {
+          return new Promise(() => {})
+        }
+        throw error
       }
-      throw error
-    })
+    )
 }
 
 // Vite fires vite:preloadError when a modulepreload or CSS dependency of a
