@@ -16,8 +16,14 @@ as the working fallback until this version is finished.
 | `migrations/20261208000800_counselor_workflow.sql` | The guidance counselor's case work: queue, assessment, assignments, follow-ups, messages, closure, archive |
 | `migrations/20261208000900_notifications.sql` | Notification list and mark-read functions; publishes `concerns` to Realtime |
 | `migrations/20261208001000_table_grants.sql` | Table privileges for signed-in users (new projects grant none by default) |
+| `migrations/20261208001100_email_alerts.sql` | Counselor alert trigger (`pg_net`), Vault secret, parent-email functions |
+| `migrations/20261208001200_school_years.sql` | Create, activate and archive school years; the school-year report |
+| `migrations/20261208001300_governance.sql` | Specialized-staff access grants, scoped workspace, procedure checkpoints, case audit |
+| `migrations/20261208001400_reports_and_student_profile.sql` | Operational and trend reports; the counselor's student profile |
+| `seed.sql` | Demo roster and demo concerns (dev or demo projects only) |
 | `config.jsonc` | Supabase CLI settings; marks `sign-in` as needing no JWT |
 | `functions/sign-in/` | Edge Function: log in with username or LRN |
+| `functions/concern-alert/`, `functions/notify-parent/` | Edge Functions: counselor alert and parent emails (slice 6) |
 | `tests/rls-check.mjs` | Access-rule tests on an in-memory Postgres. Run `npm run test:db`; no Docker needed |
 
 ## How access works
@@ -126,7 +132,8 @@ Done by whoever holds the school-owned Supabase account:
    as `http://localhost:3000/**` covers it.
 8. In the frontend `.env` (see `.env.example` in the repository root), set
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from **Project Settings → API**.
-9. Add an active school year. Registrations can't be approved without one:
+9. Add an active school year. Registrations can't be approved without one.
+   Later years are made in the app (School Years); this first one is SQL:
    ```sql
    insert into public.school_years (label, status) values ('2026-2027', 'active');
    ```
@@ -191,7 +198,8 @@ Done by whoever holds the school-owned Supabase account:
    "Slice 5 notes" below)
 6. ~~Gmail SMTP for Auth emails, and Edge Functions for parent and counselor
    alerts~~ (done; see "Slice 6 notes" below)
-7. Everything else: governance, procedures, school years, reports, demo data.
+7. ~~Everything else: governance, procedures, school years, reports, demo
+   data~~ (done; see "Slice 7 notes" below)
 
 Then come the free-plan safeguards: a keep-alive ping, a nightly `pg_dump`
 through GitHub Actions, and shrinking images before upload.
@@ -583,6 +591,132 @@ is for signed-in users, and it refuses anyone without `case.manage`.
 - Gmail's sending limit (about 500 messages a day for a personal account).
 - Supabase Auth's reset email over the school's SMTP.
 
+## Slice 7 notes
+
+Setup: apply `20261208001200_school_years.sql`, `20261208001300_governance.sql`
+and `20261208001400_reports_and_student_profile.sql` with the others. No new
+secrets or functions to deploy. Once a counselor can log in, new school years
+are made under **School Years** in the app; step 9's SQL is only for the very
+first one.
+
+After this slice no page calls the Express API. Only the axios setup in
+`src/context/AuthContext.jsx` is left, for the cutover.
+
+### What moved
+
+| Express route | Supabase |
+|---|---|
+| `GET /api/school-years`, `/active` | direct read of `school_years` (`listSchoolYears()` in `src/lib/schoolYears.js`) |
+| `POST /api/school-years`, `PATCH …/:id/activate`, `…/:id/archive` | `create_school_year()`, `activate_school_year()`, `archive_school_year()` |
+| `GET /api/school-years/:id/report` | `get_school_year_report()` |
+| `GET /api/governance/staff` | `list_specialized_staff()` |
+| `GET /api/governance/my-cases` | `get_my_assigned_cases()` |
+| `GET`, `POST /api/governance/cases/:id/access`, `PATCH …/:grantId/revoke` | `get_case_grants()`, `grant_case_access()`, `revoke_case_access()` |
+| `GET /api/governance/cases/:id/workspace` | `get_case_workspace()` |
+| `GET`, `PATCH …/procedures/:key/checkpoints[/:templateId]` | `get_procedure_checkpoints()`, `update_procedure_checkpoint()` |
+| `GET /api/governance/cases/:id/audit` | `get_case_audit()` |
+| `POST /api/governance/cases/:id/client-event` | `record_case_client_event()` |
+| `GET /api/governance/reports/operational`, `/trends` | `get_operational_report()`, `get_trend_report()` |
+| `GET /api/students/:id/profile` | `get_student_profile()` |
+| `GET /api/concerns/:id/procedures` (governance panel) | slice 4's `get_procedures()` |
+
+The governance and report calls live in `src/lib/governance.js`.
+
+Who may call what, as in Express:
+- School years and the student profile: `case.manage` (the guidance counselor).
+- Staff list and grants: `case.grant_access`. Reports: `report.operational`
+  and `report.trends`.
+- Workspace, checkpoints and the case audit: `_case_scope()`, a port of
+  `getConcernAccess`. The guidance counselor gets scope `*`. A student gets
+  only their own case. Anyone else needs a live `case_access` grant, which
+  stops working once the case is archived, except for a records auditor.
+- Checkpoints also go through `_procedure_allowed()`. CPC members and school
+  heads may use the protection checklists; mental-health personnel and school
+  heads may use the mental-health ones.
+- `_allowed_scopes()` is `ROLE_SCOPES`. A grant may give only the scopes
+  listed for the grantee's role.
+
+### Audit rows
+
+| Event | Entity | Written by |
+|---|---|---|
+| `school_year_created`, `school_year_activated`, `school_year_archived` | `school_year` | the school-year functions (new) |
+| `case_access_granted`, `case_access_revoked` | `case_access` | `grant_case_access()`, `revoke_case_access()` |
+| `case_view` | `scoped_workspace` | `get_case_workspace()` |
+| `procedure_checkpoint_changed` | `procedure_checkpoint` | `update_procedure_checkpoint()` |
+| `case_print` (or `case_export`) | `case_report` | `record_case_client_event()` |
+| `operational_report_viewed`, `deidentified_trend_report_viewed` | `report` | the two reports |
+
+`school_year_activated` records the label and how many students were sent to
+revalidation or graduated. The other rows keep Express's metadata.
+
+### Changes from the Express version
+
+- Creating, activating and archiving a school year are audited. Express logged
+  none of them.
+- Two counselors activating years at once can no longer both pass the
+  "past year" check: activation locks `school_years` first.
+- The school-year report counts untagged concerns from 1 June to 1 June in
+  Philippine time. Express used the server's clock.
+- If creating a year works but activating it fails, the page reloads the list,
+  so the new (archived) year shows up.
+- `DELETE /api/school-years/:id` isn't ported; no page called it.
+- `FEATURE_SPECIALIZED_WORKFLOW` isn't ported. The specialized-staff features
+  are always on, as Express had them by default. Slice 3 dropped
+  `FEATURE_STUDENT_CONCERN_INTAKE` the same way.
+- `grant_case_access()` takes the scopes as a JSON array, keeps each distinct
+  scope once in the order given, and takes the grantee as a user id (UUID).
+- `get_my_assigned_cases()` and `get_case_audit()` refuse callers who may not
+  use the system (pending, rejected, graduated).
+- Report counts and averages are numbers. MySQL sent the averages as text.
+- The student profile sends `profilePhotoPath`, and the page makes a 1-hour
+  signed link from it. Express built a URL to its own upload route.
+- Concerns on the student profile carry `lifecycleStage` and `recordState`.
+  Express left them out, so the stage badge and stage filter there worked
+  from the old status only.
+
+Unchanged, but worth knowing:
+- `update_procedure_checkpoint()` doesn't check whether the case is closed or
+  archived. Express didn't either.
+- `policies_and_procedures.internal_description` is still readable by any
+  signed-in user through the API (see the slice 3 notes). This slice did not
+  tighten it.
+
+### Demo data
+
+`supabase/seed.sql` is the demo data, in place of
+`server/seeds/001_student_records.js` and the demo accounts. It is for a dev
+or demo project only; never run it on the school's live project. It is safe
+to run more than once.
+
+1. Paste `seed.sql` into the SQL Editor. It adds five roster rows with LRNs
+   `109323900001` to `109323900005`.
+2. Make the demo accounts the way real ones are made:
+   - The counselor: step 10, with the username `demo_counselor`.
+   - The student: sign up in the app as `demo_student` with one of those
+     LRNs, then approve the registration as the counselor.
+
+   Whoever creates them picks the passwords. Don't write them in the
+   repository.
+3. Run `seed.sql` again. It now adds two concerns for `demo_student`: one new,
+   one under review.
+
+Seeded concerns send no emails: the alert trigger needs a signed-in caller.
+On a local stack, `supabase db reset` loads the file after the migrations.
+
+`tests/demo/` and its demo accounts belong to the Express demo and are
+unchanged.
+
+### Not checked without a real project
+
+- None of the new functions has run on `cupangnhs-dev` yet, and none of the
+  pages has been opened against it. `npm run test:db` covers the functions and
+  their privileges only.
+- That supabase-js sends `grant_case_access()`'s scopes as JSON, as the tests
+  do.
+- The signed profile-photo link on the student profile.
+- `seed.sql` on the hosted project (it was run only in the test database).
+
 ## Dev project status
 
 `cupangnhs-dev` (ref `savyjhjiffyimqyutemr`, Singapore, Free plan) was set up
@@ -607,9 +741,16 @@ on 2026-12-08:
 - `sign-in` deployed. A made-up account gets "Invalid credentials."
 - School year `2026-2027` is active.
 - The first guidance counselor is `counselor1` (Guidance Counselor).
+- Slice 7's migrations (`20261208001200` to `20261208001400`) are not applied
+  yet. The dry run on 2026-12-08 listed exactly those three. `seed.sql` has
+  not been run there.
 
 Checked on the real project:
 - Counselor login through `sign-in` and loading the profile.
+- The slice 2 to 6 live tests, reported passing by the user on 2026-12-08:
+  student sign-up and approval, a concern with a file attached, messages both
+  ways, live notifications, the counselor alert email, and "Email
+  parent/guardian".
 
 Found while setting up: the project granted no table access to signed-in
 users, so every table read failed and nobody could log in. The tests had
