@@ -12,8 +12,9 @@ const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   grant usage on schema public to anon, authenticated;
-  alter default privileges in schema public grant all on tables to anon, authenticated;
-  alter default privileges in schema public grant all on sequences to anon, authenticated;
+  -- What a new hosted project grants by default: no select, insert, update or
+  -- delete, so every table read or write the app needs must be granted by a migration.
+  alter default privileges in schema public grant references, trigger, truncate on tables to anon, authenticated;
   create schema auth; grant usage on schema auth to authenticated;
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as

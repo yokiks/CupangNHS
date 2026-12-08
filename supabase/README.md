@@ -15,6 +15,8 @@ as the working fallback until this version is finished.
 | `migrations/20261208000700_student_concerns.sql` | Students submit, list and open their concerns; attachments, withdrawal requests, follow-up answers |
 | `migrations/20261208000800_counselor_workflow.sql` | The guidance counselor's case work: queue, assessment, assignments, follow-ups, messages, closure, archive |
 | `migrations/20261208000900_notifications.sql` | Notification list and mark-read functions; publishes `concerns` to Realtime |
+| `migrations/20261208001000_table_grants.sql` | Table privileges for signed-in users (new projects grant none by default) |
+| `config.jsonc` | Supabase CLI settings; marks `sign-in` as needing no JWT |
 | `functions/sign-in/` | Edge Function: log in with username or LRN |
 | `tests/rls-check.mjs` | Access-rule tests on an in-memory Postgres. Run `npm run test:db`; no Docker needed |
 
@@ -66,6 +68,13 @@ as the working fallback until this version is finished.
 - **Uploaded files** go in three private buckets: `school-id-proofs/<user id>/…`,
   `profile-photos/<user id>/…` and `concern-attachments/<concern id>/…`.
   The app gets short-lived links with `createSignedUrl()`.
+- **Table privileges are granted explicitly.** New Supabase projects don't
+  give `anon` or `authenticated` select, insert, update or delete on new
+  tables. `20261208001000_table_grants.sql` grants `authenticated` what the
+  app needs, and row-level security limits the rows. `anon` gets no table
+  access. **Every new table needs its own `grant` in its migration**,
+  or every read of it fails with "permission denied". `npm run test:db`
+  starts from the same defaults, so it catches a missing grant.
 
 ## Setting up the school's dev project
 
@@ -86,9 +95,17 @@ Done by whoever holds the school-owned Supabase account:
    Counselor approval is what actually lets them in.
 4. Under **Authentication → URL Configuration**, add `http://localhost:3000` (the Vite dev server) and,
    later, the Cloudflare Pages URL.
-5. Apply the files in `migrations/` in filename order. Either the developer applies
-   them through Claude's Supabase connection once the project is visible there,
-   or paste each into **SQL Editor** and run it.
+5. Apply the files in `migrations/` with the Supabase CLI, from the repository
+   root, logged in as a project member:
+   ```
+   npx supabase login
+   npx supabase link --project-ref <project ref>
+   npx supabase db push --remote --dry-run
+   npx supabase db push --remote
+   ```
+   The dry run lists the files that would be applied. Without `--remote` the
+   CLI targets a local stack, which needs Docker. Pasting each file into
+   **SQL Editor** in filename order also works.
 6. Deploy the `sign-in` Edge Function with the Supabase CLI. Run it from the
    repository root, logged in as a project member:
    ```
@@ -459,3 +476,19 @@ Realtime doesn't check row-level security for them.
   token renews. It does so by default.
 - Free-plan Realtime limits (about 200 concurrent connections; each open
   browser tab is one connection, with up to three channels).
+
+## Dev project status
+
+`cupangnhs-dev` (ref `savyjhjiffyimqyutemr`, Singapore, Free plan) was set up
+on 2026-12-08:
+- All migrations through `20261208001000_table_grants.sql` applied.
+- `sign-in` deployed. A made-up account gets "Invalid credentials."
+- School year `2026-2027` is active.
+- The first guidance counselor is `counselor1` (Guidance Counselor).
+
+Checked on the real project:
+- Counselor login through `sign-in` and loading the profile.
+
+Found while setting up: the project granted no table access to signed-in
+users, so every table read failed and nobody could log in. The tests had
+assumed the older defaults. Both are fixed (see "Table privileges" above).
