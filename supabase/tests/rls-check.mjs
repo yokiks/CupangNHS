@@ -918,5 +918,97 @@ await db.exec(`
   update public.profiles set account_status = 'active' where id in ('${U.student}', '${U.other}');
 `);
 
+// ---------------------------------------------------------------------------
+// Slice 7b: case governance and procedure checkpoints
+// ---------------------------------------------------------------------------
+U.cpc = "99999999-9999-9999-9999-999999999999";
+await signUp(U.cpc, "cpc@gmail.com", { first_name: "Cy", last_name: "Paz", username: "cy" }, { role: "cpc_member" });
+await db.exec("select set_config('request.jwt.claim.sub', '', false)");
+const gCase = one(await db.query(`insert into public.concerns (user_id, title, description) values ('${U.other}', 'Governance case', 'd') returning id`).then((r) => r.rows));
+await db.exec(`insert into public.concern_coordination (concern_id, coordination_type, person_contacted, contact_method, reason, information_disclosed, authority_or_consent_note, authorized_by, coordinated_by) values (${gCase}, 'adviser', 'Mr. Santos', 'in_person', 'Class seating', 'Seat change only', 'Counselor', '${U.counselor}', '${U.counselor}')`);
+const SCOPE_REFUSED = "ERROR: This case section is outside your assigned access scope.";
+
+expect("advisers cannot list specialized staff", await rpc("adviser", "list_specialized_staff"), NOT_ALLOWED);
+const staffList = (await rpc("counselor", "list_specialized_staff"))?.staff ?? [];
+expect("staff list has advisers and CPC with their scopes", staffList.filter((s) => [U.adviser, U.cpc].includes(s.id)).map((s) => [s.role, s.allowedScopes]),
+  [["adviser", ["case:summary", "coordination:read", "coordination:update"]], ["cpc_member", ["case:summary", "procedure:protection", "intervention:read", "referral:read", "follow_up:read"]]]);
+expect("staff list has no students or counselors", staffList.some((s) => ["student", "guidance_counselor"].includes(s.role)), false);
+
+const grant = (who, extra = {}) => rpc(who, "grant_case_access", { concern_id: gCase, user_id: U.adviser, scopes: ["case:summary", "coordination:read"], reason: "Adviser seating plan", confidentiality_ceiling: "standard", ...extra });
+const GRANT_FIELDS = "ERROR: User, permitted scopes, confidentiality ceiling, and reason are required.";
+expect("advisers cannot grant access", await grant("adviser"), NOT_ALLOWED);
+expect("grant needs a reason", await grant("counselor", { reason: "  " }), GRANT_FIELDS);
+expect("grant needs scopes", await grant("counselor", { scopes: [] }), GRANT_FIELDS);
+expect("grant needs a known ceiling", await grant("counselor", { confidentiality_ceiling: "secret" }), GRANT_FIELDS);
+expect("grant for an unknown concern", await grant("counselor", { concern_id: 999999 }), "ERROR: Concern not found.");
+expect("grant for an unknown user", await grant("counselor", { user_id: "12345678-1234-1234-1234-123456789012" }), "ERROR: Staff user not found.");
+expect("students get no access grants", await grant("counselor", { user_id: U.student }), "ERROR: One or more scopes are not permitted for the selected role.");
+expect("scopes beyond the role are refused", await grant("counselor", { scopes: ["case:summary", "audit:read"] }), "ERROR: One or more scopes are not permitted for the selected role.");
+expect("adviser has no case before the grant", (await rpc("adviser", "get_my_assigned_cases"))?.cases?.some((c) => c.id === gCase), false);
+const g1 = await grant("counselor", { scopes: ["case:summary", "coordination:read", "case:summary"] });
+expect("access granted", [g1?.userId, g1?.role, g1?.scopes], [U.adviser, "adviser", ["case:summary", "coordination:read"]]);
+expect("grant audited", await newestAudit("case_access_granted"), { actor: U.counselor, type: "case_access", id: String(g1?.id), meta: { role: "adviser", userId: U.adviser, scopeCount: 2 } });
+expect("adviser sees the granted case", ((await rpc("adviser", "get_my_assigned_cases"))?.cases ?? []).filter((c) => c.id === gCase).map((c) => [c.scopes, c.confidentialityCeiling, c.recordState]),
+  [[["case:summary", "coordination:read"], "standard", "active"]]);
+const ws = await rpc("adviser", "get_case_workspace", { concern_id: gCase });
+expect("workspace shows only granted sections", [Object.keys(ws ?? {}).sort(), Object.keys(ws?.case ?? {}).sort(), ws?.coordination?.map((x) => x.reason)],
+  [["case", "coordination"], ["categoryLabel", "id", "lifecycleStage", "recordState", "severity"], ["Class seating"]]);
+expect("workspace view audited", await newestAudit("case_view"), { actor: U.adviser, type: "scoped_workspace", id: null, meta: { scopeCount: 2 } });
+expect("other staff cannot open the workspace", await rpc("cpc", "get_case_workspace", { concern_id: gCase }), SCOPE_REFUSED);
+expect("workspace for an unknown concern", await rpc("adviser", "get_case_workspace", { concern_id: 999999 }), "ERROR: Concern not found.");
+expect("adviser cannot read the case audit", await rpc("adviser", "get_case_audit", { concern_id: gCase }), SCOPE_REFUSED);
+expect("adviser cannot use the protection checklist", await rpc("adviser", "get_procedure_checkpoints", { concern_id: gCase, procedure_key: "anti_bullying" }), "ERROR: This procedure is outside your assigned scope.");
+
+const g2 = await grant("counselor", { scopes: ["coordination:read"] });
+expect("a new grant replaces the old one", ((await rpc("counselor", "get_case_grants", { concern_id: gCase }))?.grants ?? []).map((x) => [x.id, x.userName, x.scopes, x.revokedAt !== null]),
+  [[g2?.id, "Al Tan", ["coordination:read"], false], [g1?.id, "Al Tan", ["case:summary", "coordination:read"], true]]);
+expect("replaced grant keeps the reason", one(await db.query(`select revocation_reason from public.case_access where id = ${g1?.id}`).then((r) => r.rows)), "Replaced by a new access grant");
+expect("advisers cannot list grants", await rpc("adviser", "get_case_grants", { concern_id: gCase }), NOT_ALLOWED);
+expect("revoking needs a reason", await rpc("counselor", "revoke_case_access", { concern_id: gCase, grant_id: g2?.id, reason: " " }), "ERROR: A revocation reason is required.");
+expect("revoking a replaced grant", await rpc("counselor", "revoke_case_access", { concern_id: gCase, grant_id: g1?.id, reason: "x" }), "ERROR: Active access grant not found.");
+expect("access revoked", await rpc("counselor", "revoke_case_access", { concern_id: gCase, grant_id: g2?.id, reason: "Seating settled" }), { message: "Case access revoked." });
+expect("revoke audited", await newestAudit("case_access_revoked"), { actor: U.counselor, type: "case_access", id: String(g2?.id), meta: null });
+expect("revoked adviser loses the workspace", await rpc("adviser", "get_case_workspace", { concern_id: gCase }), SCOPE_REFUSED);
+expect("revoked adviser loses the case", (await rpc("adviser", "get_my_assigned_cases"))?.cases?.some((c) => c.id === gCase), false);
+
+await grant("counselor", { user_id: U.cpc, scopes: ["procedure:protection", "follow_up:read"], confidentiality_ceiling: "restricted", reason: "CPC review" });
+const abList = await rpc("cpc", "get_procedure_checkpoints", { concern_id: gCase, procedure_key: "anti_bullying" });
+expect("CPC reads the anti-bullying checklist", [abList?.procedureKey, abList?.checkpoints?.map((x) => [x.label, x.completed, x.requiredForClosure])],
+  ["anti_bullying", [["Protective measures recorded", false, true], ["Parties and witnesses reviewed", false, true], ["Anti-retaliation monitoring recorded", false, true], ["Outcome and monitoring completed", false, true]]]);
+expect("CPC cannot use the mental-health checklist", await rpc("cpc", "get_procedure_checkpoints", { concern_id: gCase, procedure_key: "mental_health_support" }), "ERROR: This procedure is outside your assigned scope.");
+const firstCheck = abList?.checkpoints?.[0]?.template_id;
+const tick = (who, extra = {}) => rpc(who, "update_procedure_checkpoint", { concern_id: gCase, procedure_key: "anti_bullying", template_id: firstCheck, completed: true, note: "Seats moved", ...extra });
+expect("completing needs a note", await tick("cpc", { note: " " }), "ERROR: A completion note is required.");
+expect("checkpoint must belong to the procedure", await tick("cpc", { procedure_key: "child_protection" }), "ERROR: Procedure checkpoint not found.");
+expect("students cannot tick checkpoints", await tick("other"), "ERROR: This procedure is outside your assigned scope.");
+expect("checkpoint completed", await tick("cpc"), { message: "Procedure checkpoint updated." });
+expect("completion saved", (await db.query(`select completed, completion_note, completed_by, completed_at is not null as at from public.concern_procedure_checkpoints where concern_id = ${gCase} and template_id = ${firstCheck}`)).rows,
+  [{ completed: true, completion_note: "Seats moved", completed_by: U.cpc, at: true }]);
+expect("checkpoint change audited", await newestAudit("procedure_checkpoint_changed"), { actor: U.cpc, type: "procedure_checkpoint", id: String(firstCheck), meta: { completed: true, procedureKey: "anti_bullying" } });
+expect("checkpoint reopened", [await tick("counselor", { completed: false, note: "Checkpoint reopened for further action." }),
+  (await rpc("counselor", "get_procedure_checkpoints", { concern_id: gCase, procedure_key: "anti_bullying" }))?.checkpoints?.[0]?.completed], [{ message: "Procedure checkpoint updated." }, false]);
+expect("CPC workspace shows follow-ups but no coordination", Object.keys(await rpc("cpc", "get_case_workspace", { concern_id: gCase }) ?? {}).sort(), ["case", "followUps"]);
+await db.exec(`update public.concerns set record_state = 'archived' where id = ${gCase}`);
+expect("archiving ends specialized access", await rpc("cpc", "get_case_workspace", { concern_id: gCase }), SCOPE_REFUSED);
+await db.exec(`update public.concerns set record_state = 'active' where id = ${gCase}`);
+
+const caseAudit = (await rpc("counselor", "get_case_audit", { concern_id: gCase }))?.events ?? [];
+expect("counselor reads the case audit, newest first", [caseAudit[0]?.eventType, caseAudit[0]?.actor, caseAudit.some((e) => e.eventType === "case_access_granted")],
+  ["case_view", { name: "Cy Paz", role: "cpc_member" }, true]);
+expect("students cannot read the case audit", await rpc("other", "get_case_audit", { concern_id: gCase }), SCOPE_REFUSED);
+
+expect("unsupported client event", await rpc("counselor", "record_case_client_event", { concern_id: gCase, event_type: "case_delete" }), "ERROR: Unsupported client audit event.");
+expect("client event for an unknown concern", await rpc("counselor", "record_case_client_event", { concern_id: 999999, event_type: "case_print" }), "ERROR: Concern not found.");
+expect("only the counselor records a print", await rpc("cpc", "record_case_client_event", { concern_id: gCase, event_type: "case_print" }), "ERROR: You are not allowed to record this case action.");
+expect("print recorded", [await rpc("counselor", "record_case_client_event", { concern_id: gCase, event_type: "case_print" }), await newestAudit("case_print")],
+  [{ message: "Audit event recorded." }, { actor: U.counselor, type: "case_report", id: null, meta: null }]);
+
+for (const fn of ["list_specialized_staff", "get_my_assigned_cases", "get_case_grants", "grant_case_access", "revoke_case_access", "get_case_workspace", "get_procedure_checkpoints", "update_procedure_checkpoint", "get_case_audit", "record_case_client_event"]) {
+  expect(`only signed-in users may call ${fn}`, [(await execBy(fn)).anon, (await execBy(fn)).authed], [false, true]);
+}
+for (const fn of ["_allowed_scopes", "_case_scope", "_scope_has", "_require_case_scope", "_procedure_allowed", "_require_permission", "_grant_json"]) {
+  expect(`${fn} is internal`, await execBy(fn), { anon: false, authed: false, service: false });
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { getMyAssignedCases, getCaseWorkspace } from '../../lib/governance'
+import { errorMessage } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 
@@ -16,7 +18,7 @@ const SpecializedOperationsDashboard = () => {
   const [reports, setReports] = useState(null)
 
   useEffect(() => {
-    axios.get('/api/governance/my-cases').then(response => setCases(response.data.cases || [])).catch(error => showToast(error.response?.data?.message || 'Unable to load assigned cases.', 'error'))
+    getMyAssignedCases().then(result => setCases(result?.cases || [])).catch(error => showToast(errorMessage(error, 'Unable to load assigned cases.'), 'error'))
     if (['administrator', 'school_head', 'records_auditor'].includes(user?.role)) {
       Promise.all([
         user.role !== 'records_auditor' ? axios.get('/api/governance/reports/operational') : Promise.resolve({ data: null }),
@@ -27,10 +29,9 @@ const SpecializedOperationsDashboard = () => {
 
   const openCase = async id => {
     try {
-      const response = await axios.get(`/api/governance/cases/${id}/workspace`)
-      setWorkspace(response.data)
+      setWorkspace(await getCaseWorkspace(id))
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to open the assigned case workspace.', 'error')
+      showToast(errorMessage(error, 'Unable to open the assigned case workspace.'), 'error')
     }
   }
 

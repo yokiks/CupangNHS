@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import axios from 'axios'
+import {
+  listSpecializedStaff,
+  getCaseGrants,
+  grantCaseAccess,
+  revokeCaseAccess,
+  getProcedureCheckpoints,
+  updateProcedureCheckpoint,
+  getCaseAudit,
+} from '../../lib/governance'
+import { getProcedures } from '../../lib/caseWork'
+import { errorMessage } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 
@@ -29,37 +39,37 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
 
   const loadGovernance = useCallback(async () => {
     try {
-      const [auditRes, proceduresRes] = await Promise.all([
-        axios.get(`/api/governance/cases/${concernId}/audit`),
-        axios.get(`/api/concerns/${concernId}/procedures`),
+      const [audit, procedures] = await Promise.all([
+        getCaseAudit(concernId),
+        getProcedures(concernId),
       ])
       // Specialized-staff access is optional: it is switched off for a
       // single-counselor school, so a refusal here simply hides those controls.
-      const [staffRes, accessRes] = await Promise.all([
-        axios.get('/api/governance/staff').catch(() => null),
-        axios.get(`/api/governance/cases/${concernId}/access`).catch(() => null),
+      const [staffList, access] = await Promise.all([
+        listSpecializedStaff().catch(() => null),
+        getCaseGrants(concernId).catch(() => null),
       ])
       // The guidance counselor is already the automatic case owner. This
       // list is only for granting access to additional specialized staff.
-      setStaff((staffRes?.data.staff || []).filter(item => item.role !== 'guidance_counselor'))
-      setGrants(accessRes?.data.grants || [])
-      setEvents(auditRes.data.events || [])
-      const suggested = (proceduresRes.data.procedures || []).find(item => ['confirmed', 'suggested'].includes(item.decision) && PROCEDURES.some(([key]) => key === item.key))
+      setStaff((staffList?.staff || []).filter(item => item.role !== 'guidance_counselor'))
+      setGrants(access?.grants || [])
+      setEvents(audit?.events || [])
+      const suggested = (procedures?.procedures || []).find(item => ['confirmed', 'suggested'].includes(item.decision) && PROCEDURES.some(([key]) => key === item.key))
       if (suggested) {
         setProcedureKey(suggested.key)
         setRoutingSuggestion(suggested)
       }
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to load case governance records.', 'error')
+      showToast(errorMessage(error, 'Unable to load case governance records.'), 'error')
     }
   }, [concernId, showToast])
 
   const loadCheckpoints = useCallback(async () => {
     try {
-      const response = await axios.get(`/api/governance/cases/${concernId}/procedures/${procedureKey}/checkpoints`)
-      setCheckpoints(response.data.checkpoints || [])
+      const result = await getProcedureCheckpoints(concernId, procedureKey)
+      setCheckpoints(result?.checkpoints || [])
     } catch (error) {
-      if (error.response?.status !== 404) showToast(error.response?.data?.message || 'Unable to load procedure checkpoints.', 'error')
+      if (error?.code !== 'P0002') showToast(errorMessage(error, 'Unable to load procedure checkpoints.'), 'error')
       setCheckpoints([])
     }
   }, [concernId, procedureKey, showToast])
@@ -70,7 +80,7 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
   const grantAccess = async () => {
     if (!selectedStaff || !reason.trim()) return
     try {
-      await axios.post(`/api/governance/cases/${concernId}/access`, {
+      await grantCaseAccess(concernId, {
         userId: selectedStaff.id,
         scopes: selectedStaff.allowedScopes,
         confidentialityCeiling: selectedStaff.role === 'adviser' ? 'standard' : 'restricted',
@@ -81,7 +91,7 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
       await loadGovernance()
       showToast('Case access granted with the role-approved scope.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to grant access.', 'error')
+      showToast(errorMessage(error, 'Unable to grant access.'), 'error')
     }
   }
 
@@ -90,11 +100,11 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
     if (!values) return
     const revocationReason = values.reason
     try {
-      await axios.patch(`/api/governance/cases/${concernId}/access/${grantId}/revoke`, { reason: revocationReason })
+      await revokeCaseAccess(concernId, grantId, revocationReason)
       await loadGovernance()
       showToast('Case access revoked.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to revoke access.', 'error')
+      showToast(errorMessage(error, 'Unable to revoke access.'), 'error')
     }
   }
 
@@ -107,12 +117,12 @@ const CaseGovernanceSection = ({ concernId, onChanged }) => {
       note = values.note
     }
     try {
-      await axios.patch(`/api/governance/cases/${concernId}/procedures/${procedureKey}/checkpoints/${checkpoint.template_id}`, { completed, note })
+      await updateProcedureCheckpoint(concernId, procedureKey, checkpoint.template_id, { completed, note })
       await Promise.all([loadCheckpoints(), loadGovernance()])
       onChanged?.()
       showToast('Procedure checkpoint updated.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to update checkpoint.', 'error')
+      showToast(errorMessage(error, 'Unable to update checkpoint.'), 'error')
     }
   }
 

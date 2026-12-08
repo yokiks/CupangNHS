@@ -14,8 +14,8 @@ import PendingRegistrations from '../components/registrations/PendingRegistratio
 import RevalidationReview from '../components/registrations/RevalidationReview'
 import StudentAccountManager from '../components/registrations/StudentAccountManager'
 import { openPrintableReport, openOverallReport } from '../components/concerns/ConcernReport'
-import axios from 'axios'
 import { generateConcernReport, updateConcernStatus } from '../lib/caseWork'
+import { recordCaseClientEvent } from '../lib/governance'
 import { supabase, errorMessage } from '../lib/supabase'
 import { uploadToOwnFolder } from '../lib/storage'
 import SpecializedOperationsDashboard from '../components/concerns/SpecializedOperationsDashboard'
@@ -110,7 +110,7 @@ const Dashboard = () => {
 
   const handlePrintReport = useCallback(async (data) => {
     try {
-      await axios.post(`/api/governance/cases/${data.concern.id}/client-event`, { eventType: 'case_print' })
+      await recordCaseClientEvent(data.concern.id, 'case_print')
     } catch {
       showToast('The report could not be opened because its audit event was not recorded.', 'error')
       return
