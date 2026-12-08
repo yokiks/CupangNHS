@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
 import { errorMessage } from '../../lib/supabase'
 import {
   createCoordination, createIntervention, createReferral, getCoordination, getInterventions,
-  getReferrals, listAssignableUsers, updateIntervention as saveIntervention, updateReferral as saveReferral,
+  getReferrals, listAssignableUsers, notifyParent, updateIntervention as saveIntervention, updateReferral as saveReferral,
 } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
@@ -84,10 +83,9 @@ const CaseActionWorkspace = ({ concernId, onChanged }) => {
     if (!confirmed) return
     setBusy(true)
     try {
-      // Still the Express route: the parent email moves to an Edge Function in slice 6.
-      const result = await axios.post(`/api/concerns/${concernId}/notify-parent`, email)
-      setEmail({ reason: '', informationDisclosed: '', authorityOrConsentNote: '' }); await load(); showToast(result.data.message, 'success')
-    } catch (error) { await load(); showToast(error.response?.data?.message || 'Email failed; delivery attempts were recorded.', 'error') }
+      const result = await notifyParent(concernId, email)
+      setEmail({ reason: '', informationDisclosed: '', authorityOrConsentNote: '' }); await load(); showToast(result.message, 'success')
+    } catch (error) { await load(); showToast(errorMessage(error, 'Email failed; delivery attempts were recorded.'), 'error') }
     finally { setBusy(false) }
   }
   const next = status => ({ planned: ['sent', 'cancelled'], sent: ['accepted', 'declined', 'cancelled'], accepted: ['completed', 'cancelled'], declined: ['sent', 'cancelled'] }[status] || [])

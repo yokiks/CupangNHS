@@ -148,6 +148,25 @@ export const updateCoordination = (concernId, coordinationId, { deliveryStatus, 
     p_outcome: orNull(outcome), p_agreed_action: orNull(agreedAction),
   })
 
+// Emails the parents/guardians through the notify-parent Edge Function.
+// Throws with the function's message when no email went out (503) or the
+// request was refused; every attempt is still recorded as coordination.
+export const notifyParent = async (concernId, { reason, informationDisclosed, authorityOrConsentNote }) => {
+  const { data, error } = await supabase.functions.invoke('notify-parent', {
+    body: { concernId, reason, informationDisclosed, authorityOrConsentNote },
+  })
+  if (error) {
+    let message = 'Email failed; delivery attempts were recorded.'
+    try {
+      message = (await error.context.json())?.message || message
+    } catch {
+      // Network failure: no body to read.
+    }
+    throw new Error(message)
+  }
+  return data
+}
+
 // ---------------------------------------------------------------------------
 // Follow-ups
 // ---------------------------------------------------------------------------

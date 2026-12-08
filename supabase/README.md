@@ -139,6 +139,44 @@ Done by whoever holds the school-owned Supabase account:
             username = 'counselor1', first_name = 'First', last_name = 'Last'
       where email = 'counselor@example.com';
      ```
+11. Email (slice 6). All of this is done by whoever holds the school's Gmail
+    account, `cupangnhs@gmail.com`. Nobody else needs to see the password.
+    1. In that Google account, turn on **2-Step Verification**. Then open
+       **Security → App passwords**, create one named "Supabase", and keep the
+       16 letters for the next two steps.
+    2. Under **Authentication → Emails → SMTP Settings**, turn on custom SMTP:
+       - Sender email: `cupangnhs@gmail.com`
+       - Sender name: `Cupang National High School`
+       - Host `smtp.gmail.com`, port `465`
+       - Username `cupangnhs@gmail.com`, password: the App Password
+
+       Supabase Auth then sends password-reset emails through Gmail instead
+       of its own test mailer, which only reaches project members.
+    3. Give the Edge Functions the same login and the app's address:
+       ```
+       npx supabase secrets set GMAIL_USER=cupangnhs@gmail.com --project-ref <project ref>
+       npx supabase secrets set GMAIL_APP_PASSWORD="<the 16 letters>" --project-ref <project ref>
+       npx supabase secrets set APP_URL=http://localhost:3000 --project-ref <project ref>
+       ```
+       Set `APP_URL` to the Cloudflare Pages address once there is one: it is
+       the link in counselor alerts. Optional: `GMAIL_FROM_NAME`,
+       `GUIDANCE_ALERT_EMAIL` (comma-separated addresses that receive counselor
+       alerts instead of the counselors' own), and
+       `EMAIL_COUNSELOR_ON_NEW_CONCERN=false` (email urgent concerns only).
+    4. Deploy the two functions:
+       ```
+       npx supabase functions deploy concern-alert --project-ref <project ref> --no-verify-jwt
+       npx supabase functions deploy notify-parent --project-ref <project ref>
+       ```
+    5. Tell the database where the functions are, in the SQL Editor. This
+       address is not secret:
+       ```sql
+       select vault.create_secret('https://<project ref>.supabase.co/functions/v1', 'edge_functions_url');
+       ```
+       The migration already made the other Vault secret,
+       `concern_alert_secret`. Until `edge_functions_url` exists, every new
+       concern is audited as `counselor_alert_email` with reason
+       `not_configured` and no email goes out.
 
 ## Still to build (in order)
 
@@ -151,7 +189,8 @@ Done by whoever holds the school-owned Supabase account:
    see "Slice 4 notes" below)
 5. ~~Realtime notifications in the React app, replacing SSE~~ (done; see
    "Slice 5 notes" below)
-6. Gmail SMTP for Auth emails, and an Edge Function for parent and counselor alerts.
+6. ~~Gmail SMTP for Auth emails, and Edge Functions for parent and counselor
+   alerts~~ (done; see "Slice 6 notes" below)
 7. Everything else: governance, procedures, school years, reports, demo data.
 
 Then come the free-plan safeguards: a keep-alive ping, a nightly `pg_dump`
@@ -476,6 +515,74 @@ Realtime doesn't check row-level security for them.
   token renews. It does so by default.
 - Free-plan Realtime limits (about 200 concurrent connections; each open
   browser tab is one connection, with up to three channels).
+
+## Slice 6 notes
+
+Setup: apply `20261208001100_email_alerts.sql`, then follow step 11 under
+"Setting up the school's dev project". The migration turns on `pg_net` and
+puts a random `concern_alert_secret` in Vault.
+
+### What moved
+
+| Express | Supabase |
+|---|---|
+| `alertCounselorsOfNewConcern` (counselorAlertService), run after `createConcern` | Trigger `concerns_counselor_alert` queues a `pg_net` call to the `concern-alert` Edge Function, which reads `counselor_alert_context()`, sends, and writes `record_counselor_alert()` |
+| `sendCounselorConcernAlertEmail`, `sendParentConcernNotificationEmail` (mailService) | `supabase/functions/_shared/mail.ts`, same subjects and bodies |
+| `POST /api/concerns/:id/notify-parent` | `notify-parent` Edge Function: `start_parent_notice()` as the counselor, then `finish_parent_notice()` per email |
+| `sendPasswordResetEmail` | Supabase Auth's own reset email, sent through Gmail SMTP (setup step 11) |
+
+The trigger is deferred, so it runs at commit, once `submit_concern()` has
+written the intake details and any urgent alert. `pg_net` sends the call only
+if the submission commits. The function checks the `x-alert-secret` header
+against Vault through `counselor_alert_context()`. Nobody has to copy that
+secret anywhere.
+
+`notify-parent` keeps the Express answer: 200 when at least one email went
+out, otherwise 503, both with `{ message, sentCount, attempts }`.
+`notifyParent()` in `src/lib/caseWork.js` calls it, and
+`CaseActionWorkspace` no longer uses axios.
+
+`counselor_alert_context`, `record_counselor_alert` and
+`finish_parent_notice` are for the service role only. `start_parent_notice`
+is for signed-in users, and it refuses anyone without `case.manage`.
+
+### Changes from the Express version
+
+- Gmail sign-in uses an App Password over SMTP, not the OAuth refresh token.
+  The `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and
+  `GMAIL_OAUTH_REDIRECT_URI` settings aren't used.
+- Only concerns submitted through the app are alerted (the trigger needs a
+  signed-in caller). Rows inserted by SQL, such as seed or demo data, send
+  nothing.
+- A missing `edge_functions_url` is audited as `not_configured` by the
+  database itself. Express wrote the same reason when Gmail wasn't set up,
+  and the function still does.
+- The `parent_disclosure` audit row is written when the counselor's request
+  is accepted, before sending, with `{ recipients: n }`. Express wrote it only
+  on a 200 answer, with `{ statusCode }`, so a request where every email
+  failed (503) left no `parent_disclosure` row. The per-student coordination
+  records were written in both.
+- Refusals use the slice 4 rules: `case.manage` instead of the counselor
+  role, and the closed or archived messages from `_require_mutable_concern()`
+  come back as 400, not 409.
+- If `notify-parent` stops partway (a timeout, say), the remaining records
+  stay `pending`. The counselor can set them by hand in the coordination list.
+  Express had the same gap inside one request.
+- A counselor could call `start_parent_notice()` directly and get pending
+  records without any email. They can already create such records with
+  `create_coordination()`, so nothing new is exposed.
+
+### Not checked without a real project
+
+- That `npm:nodemailer` signs in to Gmail and sends from Supabase's Edge
+  Runtime on port 465. Neither function could be type-checked or run here
+  (no Deno).
+- The `pg_net` call, the Vault reads and the deferred trigger on the hosted
+  database. `npm run test:db` checks them against stand-ins for `net` and
+  `vault`: one queued call per app submission, none for refused submissions or
+  rows added by SQL, and the `not_configured` audit.
+- Gmail's sending limit (about 500 messages a day for a personal account).
+- Supabase Auth's reset email over the school's SMTP.
 
 ## Dev project status
 

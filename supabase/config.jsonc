@@ -450,8 +450,13 @@
   },
 
   // People call sign-in before they have a session, so it takes no JWT.
+  // concern-alert is called by the database (pg_net), which has no JWT; it
+  // checks the shared secret from Vault instead.
   "functions": {
     "sign-in": {
+      "verify_jwt": false
+    },
+    "concern-alert": {
       "verify_jwt": false
     }
   },

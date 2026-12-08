@@ -29,6 +29,18 @@ await db.exec(`
     $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
   grant execute on function storage.foldername(text) to authenticated;
   create publication supabase_realtime;
+  -- pg_net: queued HTTP calls are recorded instead of sent.
+  create schema net;
+  create table net.calls (id bigserial primary key, url text, body jsonb, headers jsonb, timeout_milliseconds int);
+  create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
+    headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as
+    $$ insert into net.calls (url, body, headers, timeout_milliseconds) values (url, body, headers, timeout_milliseconds) returning id $$;
+  -- Supabase Vault, without the encryption.
+  create schema vault;
+  create table vault.decrypted_secrets (id bigserial primary key, name text unique, description text, decrypted_secret text);
+  create function vault.create_secret(new_secret text, new_name text default null, new_description text default '') returns bigint
+    language sql as $$ insert into vault.decrypted_secrets (name, description, decrypted_secret) values (new_name, new_description, new_secret) returning id $$;
+  select vault.create_secret('https://example.supabase.co/functions/v1/', 'edge_functions_url');
 `);
 
 for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
@@ -750,6 +762,90 @@ for (const fn of ["get_my_notifications", "mark_notification_read", "mark_all_no
   expect(`only signed-in users may call ${fn}`, r, { a: false, b: true });
 }
 expect("Realtime publishes notifications, messages and concerns", (await db.query(`select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`)).rows.map((r) => r.tablename), ["concern_messages", "concerns", "notifications"]);
+
+
+// ---------------------------------------------------------------------------
+// Slice 6: counselor alert emails and parent emails
+// ---------------------------------------------------------------------------
+const calls = async () => (await db.query("select url, body, headers, timeout_milliseconds as t from net.calls order by id")).rows;
+// audits() sorts by its entity-id alias, so take the newest row this way.
+const newestAudit = async (type) => (await db.query("select actor_id as actor, entity_type as type, entity_id as id, safe_metadata as meta from public.audit_events where event_type = $1 order by audit_events.id desc limit 1", [type])).rows[0];
+const svc = async (fn, args = {}) => {
+  const rows = await asService(`select public.${fn}(${Object.entries(args).map(([k, v]) => `p_${k} => ${sqlVal(v)}`).join(", ")}) as r`);
+  return Array.isArray(rows) ? rows[0].r : rows;
+};
+const alertSecret = (await db.query("select decrypted_secret as s from vault.decrypted_secrets where name = 'concern_alert_secret'")).rows[0]?.s;
+expect("migration stores a random alert secret in Vault", [typeof alertSecret, String(alertSecret).length >= 64], ["string", true]);
+
+let callCount = (await calls()).length;
+let auditsBefore = await auditTotal();
+const alertCase = await submitAs("other", { title: "Parent notice case", category: "academic", persons: [{ userId: U.reg, role: "witness" }] });
+const lastCall = (await calls()).at(-1);
+expect("submission queues one alert call", [(await calls()).length - callCount, lastCall?.url, lastCall?.body, lastCall?.headers?.["x-alert-secret"] === alertSecret, lastCall?.t],
+  [1, "https://example.supabase.co/functions/v1/concern-alert", { concernId: alertCase.id }, true, 20000]);
+expect("queuing the alert writes no audit row", await auditTotal(), auditsBefore);
+callCount = (await calls()).length;
+await submitAs("other", { title: "  " });
+expect("refused submission queues nothing", (await calls()).length, callCount);
+// as() leaves the last caller's JWT claim set; a seed or import has none.
+await db.exec("select set_config('request.jwt.claim.sub', '', false)");
+await db.query(`insert into public.concerns (user_id, title, description) values ('${U.other}', 'Imported', 'd')`);
+expect("rows added outside the app queue nothing", (await calls()).length, callCount);
+
+await db.exec("update vault.decrypted_secrets set name = 'edge_functions_url_off' where name = 'edge_functions_url'");
+const unset = await submitAs("other", { title: "No alert setup", category: "academic" });
+expect("missing function URL queues nothing", (await calls()).length, callCount);
+expect("missing function URL is audited", await newestAudit("counselor_alert_email"),
+  { actor: U.other, type: "concern", id: String(unset.id), meta: { sent: false, reason: "not_configured", urgent: false } });
+await db.exec("update vault.decrypted_secrets set name = 'edge_functions_url' where name = 'edge_functions_url_off'");
+
+expect("alert context needs the secret", await svc("counselor_alert_context", { concern_id: alertCase.id, secret: "wrong" }), "ERROR: Unauthorized.");
+const ctxRoutine = await svc("counselor_alert_context", { concern_id: alertCase.id, secret: alertSecret });
+expect("alert context for a routine concern", [ctxRoutine?.concernId, ctxRoutine?.urgent, typeof ctxRoutine?.submittedAt, ctxRoutine?.counselorEmails?.includes("c@gmail.com")], [alertCase.id, false, "string", true]);
+expect("alert context lists only active counselors", ctxRoutine?.counselorEmails?.length, Number((await db.query("select count(distinct email) as c from public.profiles where role = 'guidance_counselor' and account_status = 'active' and coalesce(email, '') <> ''")).rows[0].c));
+expect("alert context sees the urgent alert", (await svc("counselor_alert_context", { concern_id: cid, secret: alertSecret })).urgent, true);
+expect("alert context for an unknown concern", await svc("counselor_alert_context", { concern_id: 999999, secret: alertSecret }), null);
+await svc("record_counselor_alert", { concern_id: cid, urgent: true, sent: true, reason: null });
+expect("alert attempt audited for the submitter", await newestAudit("counselor_alert_email"),
+  { actor: U.other, type: "concern", id: String(cid), meta: { sent: true, reason: null, urgent: true } });
+
+const notice = (who, extra = {}) => rpc(who, "start_parent_notice", {
+  concern_id: alertCase.id, reason: "Repeated absences", information_disclosed: "A concern was filed; please visit the office",
+  authority_or_consent_note: "Student agreed", ...extra,
+});
+expect("students cannot start a parent notice", await notice("other"), NOT_ALLOWED);
+expect("parent notice needs the documentation", await notice("counselor", { authority_or_consent_note: " " }),
+  "ERROR: Document the coordination reason, information to disclose, and authority or consent before sending.");
+expect("parent notice for an unknown concern", await notice("counselor", { concern_id: 999999 }), "ERROR: Concern not found.");
+auditsBefore = await auditTotal();
+const started = await notice("counselor");
+const people = Array.isArray(started?.recipients) ? started.recipients : [];
+expect("notice lists the submitter then involved students", people.map((r) => [r.studentId, r.studentName, r.parentName, r.parentEmail]),
+  [[U.other, "Ben Reyes", "Rosa Cruz", "rosa@gmail.com"], [U.reg, "Rica Dela Cruz", "Maria Dela Cruz", "maria@gmail.com"]]);
+expect("notice carries the email fields", [started?.concernTitle, started?.categoryLabel, started?.counselorName], ["Parent notice case", "Academic concern", "Gia Lim"]);
+expect("one pending email record per student", (await db.query(`select coordination_type as type, person_contacted as person, contact_method as method, delivery_status as status, authorized_by = '${U.counselor}' and coordinated_by = '${U.counselor}' as by_me, coordinated_at from public.concern_coordination where id = any($1::bigint[]) order by id`, [people.map((r) => r.coordinationId)])).rows,
+  [{ type: "parent", person: "Rosa Cruz <rosa@gmail.com>", method: "email", status: "pending", by_me: true, coordinated_at: null },
+   { type: "parent", person: "Maria Dela Cruz <maria@gmail.com>", method: "email", status: "pending", by_me: true, coordinated_at: null }]);
+expect("parent disclosure audited once", [await auditTotal() - auditsBefore, await newestAudit("parent_disclosure")],
+  [1, { actor: U.counselor, type: "coordination", id: null, meta: { recipients: 2 } }]);
+
+const [toBen, toRica] = people;
+expect("counselor cannot record a delivery result", await rpc("counselor", "finish_parent_notice", { coordination_id: toBen?.coordinationId, student_id: U.other, sent: true, error: null }),
+  "ERROR: permission denied for function finish_parent_notice");
+await svc("finish_parent_notice", { coordination_id: toBen?.coordinationId, student_id: U.other, sent: true, error: null });
+await svc("finish_parent_notice", { coordination_id: toRica?.coordinationId, student_id: U.reg, sent: false, error: "Email service is not configured." });
+expect("delivery results recorded", (await db.query(`select delivery_status as status, delivery_error as error, coordinated_at is not null as at from public.concern_coordination where id = any($1::bigint[]) order by id`, [people.map((r) => r.coordinationId)])).rows,
+  [{ status: "sent", error: null, at: true }, { status: "failed", error: "Email service is not configured.", at: true }]);
+expect("student told when their parent was emailed", await lastNote(U.other), { message: "Your parent/guardian has been contacted by the Guidance Office about: Parent notice case", type: "info" });
+expect("no notice when the email failed", n((await db.query(`select id from public.notifications where user_id = '${U.reg}' and concern_id = ${alertCase.id}`)).rows), 0);
+expect("a delivery result is recorded once", await svc("finish_parent_notice", { coordination_id: toBen?.coordinationId, student_id: U.other, sent: false, error: "x" }), "ERROR: Coordination record not found.");
+
+const execBy = async (fn) => (await db.query(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon, bool_or(has_function_privilege('authenticated', p.oid, 'execute')) as authed, bool_and(has_function_privilege('service_role', p.oid, 'execute')) as service from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn])).rows[0];
+for (const fn of ["counselor_alert_context", "record_counselor_alert", "finish_parent_notice"]) {
+  expect(`only the service role may call ${fn}`, await execBy(fn), { anon: false, authed: false, service: true });
+}
+expect("only signed-in users may call start_parent_notice", [(await execBy("start_parent_notice")).anon, (await execBy("start_parent_notice")).authed], [false, true]);
+expect("nobody calls the alert trigger function", await execBy("_queue_counselor_alert"), { anon: false, authed: false, service: false });
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
