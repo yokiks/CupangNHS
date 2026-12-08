@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 
+// Concern attachments. School ID proofs use the limit in lib/accounts/rules.
 export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024
-export const PROOF_TYPES = ['image/jpeg', 'image/png', 'application/pdf']
 
 // Images are shrunk in the browser before upload to save Storage space on the
 // free plan. Aim for about 300 KB; PDFs and small images are left alone.
@@ -94,6 +94,19 @@ export const uploadConcernAttachment = async (concernId, { blob, type, name }) =
 export const uploadSchoolIdProof = async (userId, file) => {
   const prepared = await shrinkImage(file)
   return uploadToOwnFolder({ bucket: 'school-id-proofs', userId, prefix: 'school-id', ...prepared })
+}
+
+// Uploads an already cropped profile photo (a JPEG blob) into
+// profile-photos/<userId>/.
+export const uploadProfilePhoto = (userId, blob) => uploadToOwnFolder({
+  bucket: 'profile-photos', userId, prefix: 'profile',
+  blob, type: 'image/jpeg', name: 'profile-photo.jpg',
+})
+
+// Deletes a stored file. Throws on failure.
+export const removeStoredFile = async (bucket, path) => {
+  const { error } = await supabase.storage.from(bucket).remove([path])
+  if (error) throw error
 }
 
 // Short-lived link to a private file. Returns null if the file can't be read.

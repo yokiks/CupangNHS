@@ -5,11 +5,7 @@ import { useToast } from '../context/ToastContext'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import PageBackground from '../components/PageBackground'
-import { rpc, errorMessage } from '../lib/supabase'
-import { uploadSchoolIdProof } from '../lib/storage'
-
-const MAX_PROOF_SIZE = 10 * 1024 * 1024
-const ALLOWED_PROOF_TYPES = ['image/jpeg', 'image/png', 'application/pdf']
+import { accounts, validateRevalidation } from '../lib/accounts'
 
 const Revalidation = () => {
   const { user } = useAuth()
@@ -38,7 +34,7 @@ const Revalidation = () => {
     let isMounted = true
     setSummaryLoading(true)
     setSummaryError('')
-    rpc('get_revalidation_summary')
+    accounts.getRevalidationStatus()
       .then((data) => {
         if (!isMounted) return
         setSummary(data)
@@ -46,9 +42,8 @@ const Revalidation = () => {
       })
       .catch((error) => {
         if (!isMounted) return
-        const message = errorMessage(error, 'Unable to load your enrollment summary.')
-        setSummaryError(message)
-        showToast(message, 'error')
+        setSummaryError(error.message)
+        showToast(error.message, 'error')
       })
       .finally(() => {
         if (isMounted) setSummaryLoading(false)
@@ -61,16 +56,11 @@ const Revalidation = () => {
 
   const handleFileChange = (e) => {
     const selectedFile = e.target.files?.[0] || null
-    if (selectedFile && !ALLOWED_PROOF_TYPES.includes(selectedFile.type)) {
+    const message = selectedFile && validateRevalidation({ gradeLevel, section, proof: selectedFile }).proof
+    if (message) {
       e.target.value = ''
       setFile(null)
-      showToast('School ID must be a JPG, JPEG, PNG, or PDF file.', 'error')
-      return
-    }
-    if (selectedFile && selectedFile.size > MAX_PROOF_SIZE) {
-      e.target.value = ''
-      setFile(null)
-      showToast('School ID file must not exceed 10 MB.', 'error')
+      showToast(message, 'error')
       return
     }
     setFile(selectedFile)
@@ -82,39 +72,21 @@ const Revalidation = () => {
       showToast(summaryError, 'error')
       return
     }
-    if (!summary?.canSubmit || (!summary?.manualGuidanceReview && !summary?.expectedNextGrade)) {
-      showToast(summary?.note || 'No approved enrollment record was found. Please contact the guidance office before submitting.', 'error')
-      return
-    }
-    if (!summary.manualGuidanceReview && !summary.catchUpAllowed && gradeLevel !== summary.expectedNextGrade) {
-      showToast(`Please use Grade ${summary.expectedNextGrade} as your updated grade level.`, 'error')
-      return
-    }
-    if (!section.trim()) {
-      showToast('Please enter your updated section.', 'error')
-      return
-    }
-    if (!file) {
-      showToast('Please upload your school ID or enrollment proof.', 'error')
+    const form = { gradeLevel, section, proof: file }
+    const [firstError] = Object.values(validateRevalidation(form, summary))
+    if (firstError) {
+      showToast(firstError, 'error')
       return
     }
 
     setSubmitting(true)
     try {
-      const proof = await uploadSchoolIdProof(user.id, file)
-      const result = await rpc('submit_revalidation', {
-        p_grade_level: gradeLevel,
-        p_section: section.trim(),
-        p_path: proof.path,
-        p_original_name: proof.originalName,
-        p_mime: proof.mime,
-        p_size: proof.size,
-      })
-      setSubmittedRequest(result.request || null)
+      const result = await accounts.submitRevalidation(form)
+      setSubmittedRequest(result.request)
       setFile(null)
-      showToast(result.message || 'Your revalidation request was submitted. Please wait for approval.', 'success')
+      showToast(result.message, 'success')
     } catch (error) {
-      showToast(errorMessage(error, 'Unable to submit revalidation documents.'), 'error')
+      showToast(error.message, 'error')
     } finally {
       setSubmitting(false)
     }

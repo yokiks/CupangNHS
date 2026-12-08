@@ -6,58 +6,10 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import PageBackground from '../components/PageBackground';
 import { Eye, EyeOff } from "lucide-react";
+import { formatProperName, validateRegistration } from '../lib/accounts';
 
-const MAX_PROOF_SIZE = 10 * 1024 * 1024;
-const ALLOWED_PROOF_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-const NAME_PATTERN = /^(?=.{1,100}$)\p{L}+(?:['’-]\p{L}+)*(?:\.(?=\s|$))?(?: \p{L}+(?:['’-]\p{L}+)*(?:\.(?=\s|$))?)*$/u;
-const GMAIL_PATTERN = /^(?=.{1,64}@)(?![^@]*\.\.)[a-z0-9](?:[a-z0-9.]{0,62}[a-z0-9])?(?:\+[a-z0-9._-]+)?@gmail\.com$/i;
-const SECTION_PATTERN = /^(?=.{1,50}$)\p{L}+(?:[ .'-]\p{L}+)*$/u;
-
-const formatProperName = (value) => value
-  .trim()
-  .replace(/\s+/g, ' ')
-  .toLocaleLowerCase()
-  .replace(/(^|[\s'’-])(\p{L})/gu, (_, separator, letter) => `${separator}${letter.toLocaleUpperCase()}`);
-
-const validateField = (name, value, values) => {
-  const text = typeof value === 'string' ? value.trim() : value;
-  switch (name) {
-    case 'firstName':
-    case 'lastName':
-      if (!text) return 'This name is required.';
-      return NAME_PATTERN.test(formatProperName(text)) ? '' : 'Use letters, spaces, hyphens, periods, or apostrophes only.';
-    case 'studentEmail':
-      if (!text) return 'Student email is required.';
-      return GMAIL_PATTERN.test(text) ? '' : 'Enter a valid Gmail address ending in @gmail.com.';
-    case 'gradeLevel':
-      return /^(7|8|9|10)$/.test(text) ? '' : 'Select a grade level.';
-    case 'section':
-      if (!text) return 'Section is required.';
-      return SECTION_PATTERN.test(formatProperName(text)) ? '' : 'Enter a valid section name using letters and name punctuation.';
-    case 'lrn':
-      if (!text) return 'LRN is required.';
-      return /^109323\d{6}$/.test(text) ? '' : 'Enter exactly 12 digits beginning with 109323.';
-    case 'parentName':
-      if (!text) return 'Parent/guardian name is required.';
-      return NAME_PATTERN.test(formatProperName(text)) ? '' : 'Use letters, spaces, hyphens, periods, or apostrophes only.';
-    case 'parentEmail':
-      if (!text) return 'Parent/guardian email is required.';
-      return GMAIL_PATTERN.test(text) ? '' : 'Enter a valid Gmail address';
-    case 'parentContact':
-      if (!text) return 'Parent contact is required.';
-      return /^09\d{9}$/.test(text) ? '' : 'Enter exactly 11 digits beginning with 09.';
-    case 'username':
-      return text ? '' : 'Username is required.';
-    case 'password':
-      if (!value) return 'Password is required.';
-      return value.length >= 8 ? '' : `Add ${8 - value.length} more character${8 - value.length === 1 ? '' : 's'}.`;
-    case 'confirmPassword':
-      if (!value) return 'Please confirm your password.';
-      return value === values.password ? '' : 'Passwords do not match.';
-    default:
-      return '';
-  }
-};
+// One field's message from the accounts module's rules ('' when it is valid).
+const validateField = (name, values) => validateRegistration(values)[name] || '';
 
 const inputClass = (hasError, extra = '') =>
   `w-full px-4 py-3 border-2 rounded-xl outline-none transition-colors ${hasError
@@ -87,7 +39,7 @@ const Register = () => {
     firstName: '',
     lastName: '',
     lrn: '',
-    studentEmail: '',
+    email: '',
     gradeLevel: '',
     section: '',
     parentName: '',
@@ -129,9 +81,9 @@ const Register = () => {
       if (!current[name] && !(name === 'password' && current.confirmPassword)) return current;
       return {
         ...current,
-        [name]: validateField(name, nextValue, nextFormData),
+        [name]: validateField(name, nextFormData),
         ...(name === 'password' && current.confirmPassword
-          ? { confirmPassword: validateField('confirmPassword', nextFormData.confirmPassword, nextFormData) }
+          ? { confirmPassword: validateField('confirmPassword', nextFormData) }
           : {}),
       };
     });
@@ -147,163 +99,37 @@ const Register = () => {
     setFormData(nextFormData);
     setFieldErrors((current) => ({
       ...current,
-      [name]: validateField(name, nextValue, nextFormData),
+      [name]: validateField(name, nextFormData),
     }));
   };
 
   // Handle file select
   const handleFileChange = (e) => {
     const file = e.target.files?.[0] || null;
-
-    if (file && !ALLOWED_PROOF_TYPES.includes(file.type)) {
-      e.target.value = '';
-      setFormData({ ...formData, schoolIdProof: null });
-      setFieldErrors((current) => ({ ...current, schoolIdProof: 'Choose a JPG, JPEG, PNG, or PDF file.' }));
-      setError('School ID must be a JPG, JPEG, PNG, or PDF file.');
-      return;
-    }
-
-    if (file && file.size > MAX_PROOF_SIZE) {
-      e.target.value = '';
-      setFormData({ ...formData, schoolIdProof: null });
-      setFieldErrors((current) => ({ ...current, schoolIdProof: 'The selected file is larger than 10 MB.' }));
-      setError('School ID file must not exceed 10 MB.');
-      return;
-    }
-    setFormData({ ...formData, schoolIdProof: file });
-    setFieldErrors((current) => ({ ...current, schoolIdProof: file ? '' : 'School ID is required.' }));
-    setError('');
+    const message = validateField('schoolIdProof', { ...formData, schoolIdProof: file });
+    if (file && message) e.target.value = '';
+    setFormData({ ...formData, schoolIdProof: message ? null : file });
+    setFieldErrors((current) => ({ ...current, schoolIdProof: message }));
+    setError(file && message ? message : '');
   };
 
   // Handle submit
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
 
-    const fieldsToValidate = [
-      'firstName', 'lastName', 'studentEmail', 'gradeLevel', 'section', 'lrn',
-      'parentName', 'parentEmail', 'parentContact', 'username', 'password', 'confirmPassword',
-    ];
-    const nextFieldErrors = Object.fromEntries(
-      fieldsToValidate
-        .map((name) => [name, validateField(name, formData[name], formData)])
-        .filter(([, message]) => message)
-    );
-    if (!formData.schoolIdProof) nextFieldErrors.schoolIdProof = 'School ID is required.';
+    const nextFieldErrors = validateRegistration(formData);
     setFieldErrors(nextFieldErrors);
-
     if (Object.keys(nextFieldErrors).length) {
       setError('Please correct the highlighted fields before continuing.');
-      setLoading(false);
       return;
     }
 
-    if (!formData.username || !formData.password) {
-      setError('Please fill in all required fields');
-      setLoading(false);
-      return;
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
-      setLoading(false);
-      return;
-    }
-
-    if (formData.password.length < 8) {
-      setError('Password must be at least 8 characters');
-      setLoading(false);
-      return;
-    }
-
-    if (!formData.firstName || !formData.lastName || !formData.lrn || !formData.studentEmail) {
-      setError('Please fill all student required fields');
-      setLoading(false);
-      return;
-    }
-
-    if (!formData.parentName || !formData.parentEmail || !formData.parentContact) {
-      setError('Please fill all parent/guardian required fields');
-      setLoading(false);
-      return;
-    }
-
-    const firstName = formatProperName(formData.firstName);
-    const lastName = formatProperName(formData.lastName);
-    const parentName = formatProperName(formData.parentName);
-
-    if (!NAME_PATTERN.test(firstName) || !NAME_PATTERN.test(lastName)) {
-      setError("Names may contain letters, spaces, hyphens, periods, and apostrophes only.");
-      setLoading(false);
-      return;
-    }
-
-    if (!NAME_PATTERN.test(parentName)) {
-      setError("Parent/guardian name may contain letters, spaces, hyphens, periods, and apostrophes only.");
-      setLoading(false);
-      return;
-    }
-
-    if (!GMAIL_PATTERN.test(formData.studentEmail.trim())) {
-      setError('Student email must be a valid @gmail.com address.');
-      setLoading(false);
-      return;
-    }
-
-    if (!GMAIL_PATTERN.test(formData.parentEmail.trim())) {
-      setError('Parent/guardian email must be a valid @gmail.com address.');
-      setLoading(false);
-      return;
-    }
-
-    const section = formatProperName(formData.section);
-    if (!/^(7|8|9|10)$/.test(formData.gradeLevel) || !SECTION_PATTERN.test(section)) {
-      setError('Select Grade 7–10 and enter a valid section name.');
-      setLoading(false);
-      return;
-    }
-
-    const lrnPattern = /^109323\d{6}$/;
-    if (!lrnPattern.test(formData.lrn.trim())) {
-      setError('LRN must be 12 digits and start with 109323');
-      setLoading(false);
-      return;
-    }
-
-    const parentContactPattern = /^09\d{9}$/;
-    if (!parentContactPattern.test(formData.parentContact.trim())) {
-      setError('Parent contact must be 11 digits and start with 09.');
-      setLoading(false);
-      return;
-    }
-
-    if (!formData.schoolIdProof) {
-      setError('Please upload proof of enrollment (School ID).');
-      setLoading(false);
-      return;
-    }
-
-    if (!ALLOWED_PROOF_TYPES.includes(formData.schoolIdProof.type) || formData.schoolIdProof.size > MAX_PROOF_SIZE) {
-      setError('School ID must be a JPG, JPEG, PNG, or PDF file no larger than 10 MB.');
-      setLoading(false);
-      return;
-    }
-
-    const result = await register({
-      firstName,
-      lastName,
-      username: formData.username.trim(),
-      password: formData.password,
-      lrn: formData.lrn.trim(),
-      email: formData.studentEmail.trim().toLowerCase(),
-      parentName,
-      parentEmail: formData.parentEmail.trim().toLowerCase(),
-      parentContact: formData.parentContact.trim(),
-      gradeLevel: formData.gradeLevel,
-      section,
-      schoolIdProof: formData.schoolIdProof,
-    });
+    setLoading(true);
+    // register() checks the form again and stores it normalized (proper-cased
+    // names, lower-cased emails, trimmed fields).
+    const result = await register(formData);
+    if (result.fieldErrors) setFieldErrors(result.fieldErrors);
 
     if (result.success) {
       showToast(result.message || 'Registration submitted and pending approval.', 'success');
@@ -421,15 +247,15 @@ const Register = () => {
                           <label className="block font-semibold mb-1">Student Email *</label>
                           <input
                             type="email"
-                            name="studentEmail"
-                            value={formData.studentEmail}
+                            name="email"
+                            value={formData.email}
                             onChange={handleChange}
                             onBlur={handleNameBlur}
-                            aria-invalid={Boolean(fieldErrors.studentEmail)}
-                            className={inputClass(Boolean(fieldErrors.studentEmail))}
+                            aria-invalid={Boolean(fieldErrors.email)}
+                            className={inputClass(Boolean(fieldErrors.email))}
                             placeholder="example@gmail.com"
                           />
-                          <FieldMessage error={fieldErrors.studentEmail} note="Must end in @gmail.com." />
+                          <FieldMessage error={fieldErrors.email} note="Must end in @gmail.com." />
                         </div>
 
                         {/* Grade Level */}
