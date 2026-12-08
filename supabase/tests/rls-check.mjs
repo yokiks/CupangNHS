@@ -1010,5 +1010,48 @@ for (const fn of ["_allowed_scopes", "_case_scope", "_scope_has", "_require_case
   expect(`${fn} is internal`, await execBy(fn), { anon: false, authed: false, service: false });
 }
 
+// ---------------------------------------------------------------------------
+// Slice 7c: governance reports and the student profile
+// ---------------------------------------------------------------------------
+U.head = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+U.auditor = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+await signUp(U.head, "head@gmail.com", { first_name: "Hal", last_name: "Uy", username: "hal" }, { role: "school_head" });
+await signUp(U.auditor, "aud@gmail.com", { first_name: "Ida", last_name: "Ko", username: "ida" }, { role: "records_auditor" });
+const countOf = async (sql) => Number((await db.query(sql)).rows[0].c);
+const sumCounts = (rows) => (rows ?? []).reduce((a, r) => a + r.count, 0);
+
+expect("advisers cannot read the operational report", await rpc("adviser", "get_operational_report"), NOT_ALLOWED);
+expect("records auditors cannot read the operational report", await rpc("auditor", "get_operational_report"), NOT_ALLOWED);
+const ops = await rpc("head", "get_operational_report");
+expect("operational report has the Express shape", Object.keys(ops ?? {}).sort(), ["closureOutcomes", "lifecycleStages", "procedures", "referralStatus", "severity", "urgentAwaitingAcknowledgment", "workload"]);
+expect("operational stages cover the active concerns", [sumCounts(ops?.lifecycleStages), sumCounts(ops?.severity)],
+  Array(2).fill(await countOf("select count(*) as c from public.concerns where record_state = 'active'")));
+expect("operational urgent count", ops?.urgentAwaitingAcknowledgment, await countOf("select count(*) as c from public.urgent_alerts where acknowledged_at is null"));
+expect("operational workload names the assignee", (ops?.workload ?? []).find((w) => w.assigneeId === U.counselor)?.assigneeName, "Gia Lim");
+expect("operational report audited", await newestAudit("operational_report_viewed"), { actor: U.head, type: "report", id: null, meta: null });
+
+expect("advisers cannot read trends", await rpc("adviser", "get_trend_report"), NOT_ALLOWED);
+const trends = await rpc("auditor", "get_trend_report");
+expect("trend report has the Express shape", Object.keys(trends ?? {}).sort(), ["categories", "closureOutcomes", "deidentified", "followUpCompletion", "schoolYears", "timing"]);
+expect("trend categories cover every concern", [sumCounts(trends?.categories), sumCounts(trends?.schoolYears)], Array(2).fill(await countOf("select count(*) as c from public.concerns")));
+expect("trend timing keys", Object.keys(trends?.timing ?? {}).sort(), ["average_hours_to_assessment", "average_hours_to_closure"]);
+expect("trend report names no student or concern", /Governance case|Parent notice case|Cruz|Reyes|109323/.test(JSON.stringify(trends)), false);
+expect("trend report audited", await newestAudit("deidentified_trend_report_viewed"), { actor: U.auditor, type: "report", id: null, meta: null });
+
+expect("students cannot open a student profile", await rpc("other", "get_student_profile", { student_id: U.reg }), NOT_ALLOWED);
+expect("advisers cannot open a student profile", await rpc("adviser", "get_student_profile", { student_id: U.reg }), NOT_ALLOWED);
+expect("profile of a non-student", await rpc("counselor", "get_student_profile", { student_id: U.counselor }), "ERROR: Student not found.");
+const prof = await rpc("counselor", "get_student_profile", { student_id: U.reg });
+expect("profile has the Express shape", [Object.keys(prof ?? {}).sort(), Object.keys(prof?.student ?? {}).sort()],
+  [["involvedConcerns", "reportedConcerns", "stats", "student"],
+   ["accountStatus", "email", "firstName", "gradeLevel", "id", "lastName", "lrn", "parentContact", "parentEmail", "parentName", "profilePhotoPath", "section"]]);
+expect("profile counts the student's concerns", [prof?.stats?.reportedCount, prof?.stats?.involvedCount],
+  [await countOf(`select count(*) as c from public.concerns where user_id = '${U.reg}'`), await countOf(`select count(*) as c from public.concern_involved_students where user_id = '${U.reg}'`)]);
+const involvedRow = (prof?.involvedConcerns ?? []).find((c) => c.title === "Parent notice case");
+expect("involved concern names its reporter and stage", [involvedRow?.reportedBy, typeof involvedRow?.lifecycleStage, involvedRow?.recordState], ["Ben Reyes", "string", "active"]);
+for (const fn of ["get_operational_report", "get_trend_report", "get_student_profile"]) {
+  expect(`only signed-in users may call ${fn}`, [(await execBy(fn)).anon, (await execBy(fn)).authed], [false, true]);
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

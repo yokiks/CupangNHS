@@ -39,3 +39,7 @@ export const getCaseAudit = concernId => rpc('get_case_audit', { p_concern_id: c
 // eventType: 'case_print' or 'case_export'
 export const recordCaseClientEvent = (concernId, eventType) =>
   rpc('record_case_client_event', { p_concern_id: concernId, p_event_type: eventType })
+
+// Aggregate reports (slice 7c, 20261208001400_reports_and_student_profile.sql)
+export const getOperationalReport = () => rpc('get_operational_report')
+export const getTrendReport = () => rpc('get_trend_report')

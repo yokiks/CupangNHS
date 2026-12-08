@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
-import { getMyAssignedCases, getCaseWorkspace } from '../../lib/governance'
+import { getMyAssignedCases, getCaseWorkspace, getOperationalReport, getTrendReport } from '../../lib/governance'
 import { errorMessage } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
@@ -21,9 +20,9 @@ const SpecializedOperationsDashboard = () => {
     getMyAssignedCases().then(result => setCases(result?.cases || [])).catch(error => showToast(errorMessage(error, 'Unable to load assigned cases.'), 'error'))
     if (['administrator', 'school_head', 'records_auditor'].includes(user?.role)) {
       Promise.all([
-        user.role !== 'records_auditor' ? axios.get('/api/governance/reports/operational') : Promise.resolve({ data: null }),
-        axios.get('/api/governance/reports/trends'),
-      ]).then(([operational, trends]) => setReports({ operational: operational.data, trends: trends.data })).catch(() => {})
+        user.role !== 'records_auditor' ? getOperationalReport() : Promise.resolve(null),
+        getTrendReport(),
+      ]).then(([operational, trends]) => setReports({ operational, trends })).catch(() => {})
     }
   }, [showToast, user?.role])
 

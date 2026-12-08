@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import axios from 'axios'
 import { rpc, errorMessage } from '../lib/supabase'
+import { signedUrl } from '../lib/storage'
 import StudentConcernDetail from '../components/concerns/StudentConcernDetail'
 import EnrollmentValidationHistory from '../components/registrations/EnrollmentValidationHistory'
 import { useToast } from '../context/ToastContext'
@@ -42,8 +42,13 @@ const StudentProfile = () => {
 
   const fetchProfile = () => {
     setLoading(true)
-    return axios.get(`/api/students/${id}/profile`)
-      .then(res => setData(res.data))
+    return rpc('get_student_profile', { p_student_id: id })
+      .then(async profile => {
+        // The photo is in the private profile-photos bucket: show it through a signed link.
+        const { profilePhotoPath, ...student } = profile.student
+        const profilePhotoUrl = await signedUrl('profile-photos', profilePhotoPath)
+        setData({ ...profile, student: { ...student, profilePhotoUrl } })
+      })
       .catch(err => {
         console.error('Failed to load student profile:', err)
         alert('Failed to load student profile.')
