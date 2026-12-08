@@ -23,7 +23,7 @@ export default defineConfig({
   },
   // Unit tests (npm run test:unit). Playwright specs in tests/ run separately.
   test: {
-    include: ['src/**/*.test.js'],
+    include: ['src/**/*.test.js', 'worker/**/*.test.js'],
     environment: 'node'
   }
 })
