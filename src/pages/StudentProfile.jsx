@@ -8,22 +8,27 @@ import { useToast } from '../context/ToastContext'
 import { useFormDialog } from '../components/FormDialog'
 import { STAGE_COLORS, STAGE_LABELS, displayStage, stageLabel } from '../utils/caseStages'
 
-const STATUS_COLORS = {
-  pending: 'bg-gray-100 text-gray-800',
-  read: 'bg-blue-100 text-blue-800',
-  in_review: 'bg-yellow-100 text-yellow-800',
-  resolved: 'bg-green-100 text-green-800',
-  deleted: 'bg-red-100 text-red-800',
+// Account statuses (profiles.account_status), labelled as in StudentAccountManager.
+const ACCOUNT_STATUS_COLORS = {
+  active: 'bg-green-100 text-green-800',
+  pending_approval: 'bg-gray-100 text-gray-800',
   pending_revalidation: 'bg-yellow-100 text-yellow-800',
+  inactive: 'bg-gray-200 text-gray-700',
+  graduated: 'bg-blue-100 text-blue-800',
+  transferred: 'bg-purple-100 text-purple-800',
+  rejected: 'bg-red-100 text-red-800',
+  deleted: 'bg-red-100 text-red-800',
 }
 
-const STATUS_LABELS = {
-  pending: 'Pending',
-  read: 'Read',
-  in_review: 'In Progress',
-  resolved: 'Resolved',
-  deleted: 'Deleted',
-  pending_revalidation: 'Pending Revalidation',
+const ACCOUNT_STATUS_LABELS = {
+  active: 'Active',
+  pending_approval: 'Pending Approval',
+  pending_revalidation: 'For Revalidation',
+  inactive: 'Inactive',
+  graduated: 'Graduated',
+  transferred: 'Transferred',
+  rejected: 'Rejected Registration',
+  deleted: 'Archived',
 }
 
 const StudentProfile = () => {
@@ -157,7 +162,7 @@ const StudentProfile = () => {
                 )}
                 {student.email && <span>Email: <span className="font-medium text-gray-700">{student.email}</span></span>}
                 {student.accountStatus && (
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[student.accountStatus]}`}>{STATUS_LABELS[student.accountStatus]}</span>
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${ACCOUNT_STATUS_COLORS[student.accountStatus] || 'bg-gray-100 text-gray-800'}`}>{ACCOUNT_STATUS_LABELS[student.accountStatus] || student.accountStatus}</span>
                 )}
               </div>
               {(student.parentName || student.parentEmail) && (
