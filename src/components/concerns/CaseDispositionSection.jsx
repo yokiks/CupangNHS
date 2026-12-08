@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import {
+  archiveConcern, closeConcern, decideWithdrawal, getCaseDisposition, reopenConcern, reviewClosure, unarchiveConcern,
+} from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 
@@ -32,7 +35,7 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
   const [busy, setBusy] = useState(false)
   const openDialog = useFormDialog()
 
-  const load = () => axios.get(`/api/concerns/${concernId}/disposition`).then(result => setData(result.data)).catch(() => showToast('Unable to load closure and records status.', 'error'))
+  const load = () => getCaseDisposition(concernId).then(result => setData(result)).catch(() => showToast('Unable to load closure and records status.', 'error'))
   useEffect(() => { load() }, [concernId, refreshKey])
   useEffect(() => {
     if (refreshKey > 0) {
@@ -45,14 +48,14 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
   const runReview = async () => {
     setBusy(true)
     try {
-      const result = await axios.post(`/api/concerns/${concernId}/closure-review`)
-      setReview(result.data)
+      const result = await reviewClosure(concernId)
+      setReview(result)
       // Update only the local lifecycle badge. Keeping the response in local
       // state ensures the fresh checklist remains visible after the review.
-      setData(current => current ? { ...current, currentReview: result.data, ...(result.data.eligible ? { lifecycleStage: 'closure_review' } : {}) } : current)
-      showToast(result.data.eligible ? 'Case is ready for closure documentation.' : 'Closure blockers were identified.', result.data.eligible ? 'success' : 'info')
+      setData(current => current ? { ...current, currentReview: result, ...(result.eligible ? { lifecycleStage: 'closure_review' } : {}) } : current)
+      showToast(result.eligible ? 'Case is ready for closure documentation.' : 'Closure blockers were identified.', result.eligible ? 'success' : 'info')
     }
-    catch (error) { showToast(error.response?.data?.message || 'Unable to run closure review.', 'error') }
+    catch (error) { showToast(errorMessage(error, 'Unable to run closure review.'), 'error') }
     finally { setBusy(false) }
   }
   const close = async () => {
@@ -63,8 +66,9 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
     })
     if (!confirmed) return
     setBusy(true)
-    try { await axios.post(`/api/concerns/${concernId}/close`, form); setForm(emptyClosure); await refresh(); showToast('Case closed through controlled closure.', 'success') }
-    catch (error) { setReview(error.response?.data?.checklist || review); showToast(error.response?.data?.message || 'Unable to close case.', 'error') }
+    try { await closeConcern(concernId, form); setForm(emptyClosure); await refresh(); showToast('Case closed through controlled closure.', 'success') }
+    // A refused close no longer returns the checklist; running the review again shows it.
+    catch (error) { showToast(errorMessage(error, 'Unable to close case.'), 'error') }
     finally { setBusy(false) }
   }
   const reopen = async () => {
@@ -80,7 +84,7 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
           { value: 'follow_up', label: 'Follow-up' },
         ] },
       ],
-      onSubmit: values => axios.post(`/api/concerns/${concernId}/reopen`, values),
+      onSubmit: values => reopenConcern(concernId, values),
     })
     if (!done) return
     setReview(null); await refresh(); showToast('Case reopened with history preserved.', 'success')
@@ -95,22 +99,22 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
         { name: 'studentDecisionNote', label: 'Explanation for the student', type: 'textarea', required: true, help: 'The student will see this.' },
         { name: 'continuingSchoolAction', label: 'Continuing school action', type: 'textarea', required: true, defaultValue: 'None required.' },
       ],
-      onSubmit: values => axios.patch(`/api/concerns/${concernId}/withdrawal-request/${requestId}`, { decision, ...values }),
+      onSubmit: values => decideWithdrawal(concernId, requestId, { decision, ...values }),
     })
     if (!done) return
     await refresh(); showToast(`Withdrawal request ${decision}.`, 'success')
   }
-  const askReason = ({ title, label, submitLabel, url, success }) => async () => {
+  const askReason = ({ title, label, submitLabel, action, success }) => async () => {
     const done = await openDialog({
       title, submitLabel,
       fields: [{ name: 'reason', label, type: 'textarea', required: true }],
-      onSubmit: values => axios.post(url, values),
+      onSubmit: values => action(concernId, values.reason),
     })
     if (!done) return
     await refresh(); showToast(success, 'success')
   }
-  const archive = askReason({ title: 'Move to records archive', label: 'Archive reason', submitLabel: 'Archive', url: `/api/concerns/${concernId}/archive`, success: 'Case moved to records archive.' })
-  const unarchive = askReason({ title: 'Return record from archive', label: 'Reason for returning this record', submitLabel: 'Return from archive', url: `/api/concerns/${concernId}/unarchive`, success: 'Record returned from archive.' })
+  const archive = askReason({ title: 'Move to records archive', label: 'Archive reason', submitLabel: 'Archive', action: archiveConcern, success: 'Case moved to records archive.' })
+  const unarchive = askReason({ title: 'Return record from archive', label: 'Reason for returning this record', submitLabel: 'Return from archive', action: unarchiveConcern, success: 'Record returned from archive.' })
 
   const readinessGuidance = {
     assessment: { where: 'Assessment tab → Structured assessment', tab: 'assessment', label: 'Open assessment' },
@@ -138,8 +142,8 @@ const CaseDispositionSection = ({ concernId, onChanged, onNavigate, refreshKey =
 
   useEffect(() => {
     if (data?.lifecycleStage !== 'closure_review' || review) return
-    axios.get(`/api/concerns/${concernId}/disposition`).then(result => {
-      const latest = result.data?.reviews?.[0]
+    getCaseDisposition(concernId).then(result => {
+      const latest = result?.reviews?.[0]
       if (latest?.checklist) setReview({ eligible: latest.eligible, items: latest.checklist.items || [] })
     }).catch(() => {})
   }, [concernId, data?.lifecycleStage, refreshKey, review])

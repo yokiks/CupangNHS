@@ -15,6 +15,7 @@ import RevalidationReview from '../components/registrations/RevalidationReview'
 import StudentAccountManager from '../components/registrations/StudentAccountManager'
 import { openPrintableReport, openOverallReport } from '../components/concerns/ConcernReport'
 import axios from 'axios'
+import { generateConcernReport, updateConcernStatus } from '../lib/caseWork'
 import { supabase, errorMessage } from '../lib/supabase'
 import { uploadToOwnFolder } from '../lib/storage'
 import SpecializedOperationsDashboard from '../components/concerns/SpecializedOperationsDashboard'
@@ -86,7 +87,7 @@ const Dashboard = () => {
     // Opening a new concern tells the student it has been seen, replacing the
     // old manual "Mark as Read" button.
     if (isCounselor && concern.status === 'pending') {
-      axios.patch(`/api/concerns/${concern.id}`, { status: 'read' })
+      updateConcernStatus(concern.id, 'read')
         .then(() => window.dispatchEvent(new CustomEvent('concerns:refresh')))
         .catch(() => {})
     }
@@ -96,8 +97,8 @@ const Dashboard = () => {
   const handleGenerateOverallReport = useCallback(async () => {
     setGeneratingReport(true)
     try {
-      const res = await axios.get('/api/concerns/report')
-      if (!openOverallReport(res.data)) {
+      const report = await generateConcernReport()
+      if (!openOverallReport(report)) {
         showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
       }
     } catch {

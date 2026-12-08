@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { completeFollowUp, createFollowUp, getCaseFollowUps, listAssignableUsers, updateFollowUp } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog, toLocalInputValue } from '../FormDialog'
 
@@ -17,14 +18,14 @@ const FollowUpSection = ({ concernId, onChanged }) => {
   const load = async () => {
     try {
       const [users, records] = await Promise.all([
-        axios.get('/api/concerns/assignees'), axios.get(`/api/concerns/${concernId}/follow-ups`),
+        listAssignableUsers(), getCaseFollowUps(concernId),
       ])
-      const availableAssignees = users.data.assignees || []
+      const availableAssignees = users.assignees || []
       setAssignees(availableAssignees)
       if (availableAssignees.length === 1) {
         setForm(current => ({ ...current, assignedOwnerId: String(availableAssignees[0].id) }))
       }
-      setFollowUps(records.data.followUps || [])
+      setFollowUps(records.followUps || [])
     } catch { showToast('Unable to load follow-ups.', 'error') }
   }
   useEffect(() => { load() }, [concernId])
@@ -35,9 +36,9 @@ const FollowUpSection = ({ concernId, onChanged }) => {
   const schedule = async () => {
     setBusy(true)
     try {
-      await axios.post(`/api/concerns/${concernId}/follow-ups`, { ...form, dueAt: new Date(form.dueAt).toISOString() })
+      await createFollowUp(concernId, form)
       setForm(emptyForm); await refreshAll(); showToast('Follow-up scheduled.', 'success')
-    } catch (error) { showToast(error.response?.data?.message || 'Unable to schedule follow-up.', 'error') }
+    } catch (error) { showToast(errorMessage(error, 'Unable to schedule follow-up.'), 'error') }
     finally { setBusy(false) }
   }
   const complete = async item => {
@@ -51,9 +52,9 @@ const FollowUpSection = ({ concernId, onChanged }) => {
         { name: 'nextAction', label: 'Next action or disposition', type: 'textarea', required: true },
         { name: 'nextFollowUpAt', label: 'Schedule the next follow-up', type: 'datetime-local', help: 'Leave blank if no further follow-up is needed.' },
       ],
-      onSubmit: values => axios.post(`/api/concerns/${concernId}/follow-ups/${item.id}/complete`, {
+      onSubmit: values => completeFollowUp(concernId, item.id, {
         progressOutcome: values.progressOutcome, remainingRisk: values.remainingRisk, nextAction: values.nextAction,
-        nextFollowUpAt: values.nextFollowUpAt ? new Date(values.nextFollowUpAt).toISOString() : null,
+        nextFollowUpAt: values.nextFollowUpAt || null,
       }),
     })
     if (!done) return
@@ -82,9 +83,10 @@ const FollowUpSection = ({ concernId, onChanged }) => {
         { name: 'reason', label: copy.reason, type: 'textarea', required: true },
         ...(status === 'scheduled' && item.studentVisible ? [{ name: 'studentNote', label: 'Appointment note for the student', type: 'textarea', required: true, defaultValue: item.studentNote || '' }] : []),
       ],
-      onSubmit: values => axios.patch(`/api/concerns/${concernId}/follow-ups/${item.id}`, {
-        assignedOwnerId: Number(values.assignedOwnerId || item.assignedOwnerId || assignees[0]?.id),
-        dueAt: new Date(values.dueAt || item.dueAt).toISOString(), status, reason: values.reason,
+      onSubmit: values => updateFollowUp(concernId, item.id, {
+        // User ids are UUIDs now, so no Number() here.
+        assignedOwnerId: values.assignedOwnerId || item.assignedOwnerId || assignees[0]?.id,
+        dueAt: values.dueAt || item.dueAt, status, reason: values.reason,
         contactType: item.contactType || 'Guidance session', nextAction: item.nextAction || 'Review follow-up requirement.',
         studentVisible: item.studentVisible, studentNote: values.studentNote || item.studentNote,
       }),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { getClassifications, listSpecialClassifications, saveClassifications } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 
 const SpecialClassificationSection = ({ concernId, onChanged }) => {
@@ -10,11 +11,11 @@ const SpecialClassificationSection = ({ concernId, onChanged }) => {
 
   useEffect(() => {
     Promise.all([
-      axios.get('/api/concern-metadata/special-classifications'),
-      axios.get(`/api/concerns/${concernId}/classifications`),
+      listSpecialClassifications(),
+      getClassifications(concernId),
     ]).then(([metadata, current]) => {
-      setCatalog(metadata.data.classifications || [])
-      setSelections(Object.fromEntries((current.data.classifications || []).map(item => [item.key, item.reason || ''])))
+      setCatalog(metadata.classifications || [])
+      setSelections(Object.fromEntries((current.classifications || []).map(item => [item.key, item.reason || ''])))
     }).catch(() => showToast('Unable to load special classifications.', 'error'))
   }, [concernId, showToast])
 
@@ -33,11 +34,11 @@ const SpecialClassificationSection = ({ concernId, onChanged }) => {
     }
     setSaving(true)
     try {
-      await axios.put(`/api/concerns/${concernId}/classifications`, { classifications })
+      await saveClassifications(concernId, classifications)
       showToast('Special classifications saved.', 'success')
       onChanged?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to save classifications.', 'error')
+      showToast(errorMessage(error, 'Unable to save classifications.'), 'error')
     } finally { setSaving(false) }
   }
 

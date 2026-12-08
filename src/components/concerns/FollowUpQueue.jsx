@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { getMyFollowUpQueue } from '../../lib/caseWork'
 
 const QUEUES = [
   ['all', 'My follow-ups'], ['today', 'Due today'], ['due_soon', 'Due soon'], ['overdue', 'Overdue'], ['high_risk', 'High-Risk'], ['legacy', 'Legacy review'],
@@ -10,7 +10,7 @@ const FollowUpQueue = ({ onOpenConcern }) => {
   const [data, setData] = useState({ followUps: [], counts: {} })
   const [loading, setLoading] = useState(true)
   const load = async () => {
-    try { const result = await axios.get('/api/follow-ups/my', { params: { queue } }); setData(result.data) }
+    try { setData(await getMyFollowUpQueue(queue)) }
     catch { setData({ followUps: [], counts: {} }) }
     finally { setLoading(false) }
   }

@@ -55,9 +55,9 @@ as the working fallback until this version is finished.
   - `approve_revalidation()` and `reject_revalidation()`
 
   Students use `get_revalidation_summary()` and `submit_revalidation()`.
-- **Writes that touch several tables** go through Postgres functions. The
-  student side of concerns is done (slice 3, below); counselor case work is
-  slice 4. Direct inserts are blocked on:
+- **Writes that touch several tables** go through Postgres functions: the
+  student side of concerns (slice 3) and the counselor's case work (slice 4),
+  both below. Direct inserts are blocked on:
   - `concerns`, `concern_messages` and `concern_attachments`
   - `revalidation_requests`, `concern_withdrawal_requests` and `notifications`
   - role and status changes on `profiles`
@@ -128,7 +128,8 @@ Done by whoever holds the school-owned Supabase account:
    "Slice 2 notes" below)
 3. ~~`submit_concern()`, so students can create and view concerns, with
    attachments in Storage~~ (done; see "Slice 3 notes" below)
-4. Counselor workflow functions: assign, assess, follow up, messages.
+4. ~~Counselor workflow functions: assign, assess, follow up, messages~~ (done;
+   see "Slice 4 notes" below)
 5. Realtime notifications in the React app, replacing SSE.
 6. Gmail SMTP for Auth emails, and an Edge Function for parent and counselor alerts.
 7. Everything else: governance, procedures, school years, reports, demo data.
@@ -225,8 +226,7 @@ Audit rows, as Express wrote them:
 
 Submitting a concern writes no audit row; Express didn't either.
 
-Still on Express until slice 4: the message thread inside the student's
-concern, and the whole counselor queue and case panel.
+The message thread inside the student's concern moved in slice 4.
 
 ### Counselor emails
 
@@ -274,3 +274,121 @@ notification row.
 - The supabase-js calls from the pages themselves; `npm run test:db` covers
   the database functions and access rules only
 
+## Slice 4 notes
+
+No new setup steps: apply `20261208000800_counselor_workflow.sql` with the
+others.
+
+Every Express counselor route was limited to the guidance counselor. Each
+function checks `has_permission('case.manage')` first, which only that role
+has. Routes that changed a case also ran `requireMutableConcern`; those
+functions run `_require_mutable_concern()` next and refuse archived, closed
+and withdrawn cases with the Express messages. Body checks come after that,
+in the Express order and with the Express messages. Every function returns
+the JSON body the Express route sent, wrapper keys included, so the pages
+changed only where they call the API. The calls live in `src/lib/caseWork.js`.
+
+### What the counselor pages call
+
+| Express route | Supabase |
+|---|---|
+| `GET /api/concerns` (counselor) | `list_case_queue()` |
+| `PATCH /api/concerns/:id` (status) | `update_concern_status()` |
+| `GET` and `PUT /api/concerns/:id/report` (counselor) | `get_case_report()`, `save_case_report()` |
+| `GET /api/concerns/urgent-alerts`, `PATCH …/:alertId/acknowledge` | `list_urgent_alerts()`, `acknowledge_urgent_alert()` |
+| `GET /api/concerns/report` | `generate_concern_report()` |
+| `GET /api/concerns/flagged-students` | `get_flagged_students()` |
+| `GET /api/school-years` | direct read of `school_years` |
+| `GET /api/concerns/assignees` | `list_assignable_users()` |
+| `GET /api/concern-metadata/special-classifications` | `list_special_classifications()` |
+| `GET` and `PUT /:id/assessment` | `get_assessment()`, `save_assessment()` |
+| `GET` and `PUT /:id/classifications` | `get_classifications()`, `save_classifications()` |
+| `GET` and `POST /:id/assignments`, `PATCH …/:aid/end` | `get_assignments()`, `create_assignment()`, `end_assignment()` |
+| `GET` and `PUT /:id/procedures` | `get_procedures()`, `save_procedure_decision()` |
+| `/:id/interventions` (get, post, patch) | `get_interventions()`, `create_intervention()`, `update_intervention()` |
+| `/:id/referrals` (get, post, patch) | `get_referrals()`, `create_referral()`, `update_referral()` |
+| `/:id/coordination` (get, post, patch) | `get_coordination()`, `create_coordination()`, `update_coordination()` |
+| `/:id/follow-ups` (get, post, patch, complete) | `get_case_follow_ups()`, `create_follow_up()`, `update_follow_up()`, `complete_follow_up()` |
+| `GET /api/follow-ups/my` | `get_my_follow_up_queue()` |
+| `GET` and `POST /:id/messages` (students too) | `get_concern_messages()`, upload + `post_concern_message()` |
+| `GET /:id/disposition` (counselor) | `get_case_disposition()` |
+| `POST /:id/closure-review`, `/close`, `/reopen` | `review_closure()`, `close_concern()`, `reopen_concern()` |
+| `PATCH /:id/withdrawal-request/:rid` | `decide_withdrawal()` |
+| `POST /:id/archive`, `/unarchive` | `archive_concern()`, `unarchive_concern()` |
+
+Still on Express:
+- the parent email, `POST /:id/notify-parent` (slice 6 Edge Function)
+- the governance pages, checkpoints and the `case_print` client event (slice 7)
+- `NotificationFab` and the live pushes (slice 5)
+
+### Audit rows
+
+Written as Express's `auditJson(event, entity)` wrote them, with the affected
+row's id as `entity_id`. Metadata holds ids, statuses and counts only, never
+reasons or notes.
+
+| Event | Entity | Written by |
+|---|---|---|
+| `case_view` | `case_report` | `get_case_report()` |
+| `case_view` | `assessment` | `get_assessment()` |
+| `case_report_changed` | `case_report` | `save_case_report()` |
+| `case_export` | `overall_report` | `generate_concern_report()` |
+| `assessment_changed` | `assessment` | `save_assessment()` |
+| `classification_changed` | `classification` | `save_classifications()` |
+| `assignment_created`, `assignment_ended` | `assignment` | `create_assignment()`, `end_assignment()` |
+| `procedure_changed` | `procedure` | `save_procedure_decision()` |
+| `intervention_created`, `intervention_changed` | `intervention` | the intervention functions |
+| `referral_created`, `referral_changed` | `referral` | the referral functions |
+| `coordination_created`, `coordination_changed` | `coordination` | the coordination functions |
+| `follow_up_created`, `follow_up_changed`, `follow_up_completed` | `follow_up` | the follow-up functions |
+| `message_posted` | `message` | `post_concern_message()` |
+| `closure_reviewed` | `closure_review` | `review_closure()` |
+| `case_closed` | `closure` | `close_concern()` |
+| `case_reopened` | `reopening` | `reopen_concern()` |
+| `withdrawal_decided` | `withdrawal` | `decide_withdrawal()` |
+| `record_archived`, `record_unarchived` | `archive` | `archive_concern()`, `unarchive_concern()` |
+
+Status changes and urgent-alert acknowledgements write no audit row; Express
+didn't either. Opening a message attachment writes `attachment_download`
+through slice 3's `open_concern_attachment()`.
+
+### Changes from the Express version
+
+- A refused change to a case in closure review leaves it in closure review.
+  Express moved it back to `assessed` before checking the request and kept
+  that even when the request then failed. A change that succeeds still moves
+  it back.
+- Follow-up reminders (due today, overdue, High-Risk escalation) run when a
+  counselor opens the follow-up queue. Express also swept every follow-up
+  every 5 minutes, so reminders reached counselors who never opened the queue.
+  Until a scheduled job replaces the sweep (for example `pg_cron`; not built),
+  they don't.
+- Message files are uploaded first, then the message and its files are saved
+  together. A refused message saves no rows, but files already uploaded stay
+  in Storage. Express held the files in the same request.
+- Message attachments open through `open_concern_attachment()` and a
+  5-minute signed link, as concern attachments do.
+- The page checks message files (type and size) before uploading them.
+- A refused close no longer sends back the checklist. Running the closure
+  review again shows it.
+- Marking a procedure completed no longer asks the governance API first.
+  `save_procedure_decision()` refuses with "Complete all required procedure
+  checkpoints before marking this procedure completed." when any are open.
+- Times from date pickers (response deadline, follow-up dates) are sent with
+  the browser's time zone. Express read them in the server's time zone.
+- Follow-up owners, assignees and responsible counselors are user ids
+  (UUIDs). The reschedule dialog used to turn the owner id into a number.
+- New messages, status updates and follow-up notices don't go out as live
+  pushes yet (Realtime is slice 5). The notification rows are written now.
+- `list_case_queue()` filters categories the way Express did: a legacy
+  concern with no category id matches by its old category name.
+
+### Not checked without a real project
+
+- Every page calls these functions through supabase-js; `npm run test:db`
+  covers only the database functions and access rules
+- Counselor uploads of message files to `concern-attachments` and the signed
+  links for them
+- That PostgREST passes the named parameters in `src/lib/caseWork.js` as
+  intended, including `null` for blank optional values
+- The overall report and printed case report opened from real data

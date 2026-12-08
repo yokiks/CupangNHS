@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { getAssessment, saveAssessment } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 
 const EMPTY = {
@@ -66,8 +67,8 @@ const AssessmentSection = ({ concernId, onChanged }) => {
     setLoading(true)
     setSuggestedLanguage('')
     setSuggestedSeverity('')
-    axios.get(`/api/concerns/${concernId}/assessment`)
-      .then(({ data }) => {
+    getAssessment(concernId)
+      .then(data => {
         setConcernContext(data.concernContext || null)
         if (!data.assessment) {
           setHasSavedAssessment(false)
@@ -107,7 +108,7 @@ const AssessmentSection = ({ concernId, onChanged }) => {
   const save = async () => {
     setSaving(true)
     try {
-      await axios.put(`/api/concerns/${concernId}/assessment`, {
+      await saveAssessment(concernId, {
         ...form,
         immediateDangerIndicators: form.immediateDangerIndicators.split(',').map(item => item.trim()).filter(Boolean),
         responseDueAt: form.responseDueAt || null,
@@ -115,7 +116,7 @@ const AssessmentSection = ({ concernId, onChanged }) => {
       showToast('Structured assessment saved.', 'success')
       onChanged?.()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to save assessment.', 'error')
+      showToast(errorMessage(error, 'Unable to save assessment.'), 'error')
     } finally {
       setSaving(false)
     }

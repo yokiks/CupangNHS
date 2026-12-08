@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import { errorMessage } from '../../lib/supabase'
+import { openConcernAttachment } from '../../lib/concerns'
+import { acknowledgeUrgentAlert, getCaseReport, saveCaseReport } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
-import { downloadProtectedFile } from '../../utils/secureFiles'
 import AssessmentSection from './AssessmentSection'
 import AssignmentSection from './AssignmentSection'
 import SpecialClassificationSection from './SpecialClassificationSection'
@@ -105,8 +106,9 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   useEffect(() => {
     if (!concernId) return
     setLoading(true)
-    axios.get(`/api/concerns/${concernId}/report`)
-      .then((res) => {
+    getCaseReport(concernId)
+      .then((result) => {
+        const res = { data: result }
         setData(res.data)
         if (res.data.report) {
           setAdminNotes(res.data.report.adminNotes || '')
@@ -128,7 +130,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   const handleSave = async () => {
     setSaving(true)
     try {
-      await axios.put(`/api/concerns/${concernId}/report`, {
+      await saveCaseReport(concernId, {
         adminNotes,
         findings,
         recommendations,
@@ -164,9 +166,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
     }
     setAcknowledgingAlert(true)
     try {
-      const res = await axios.patch(`/api/concerns/urgent-alerts/${data.urgentAlert.id}/acknowledge`, {
-        initialAction: initialAction.trim(),
-      })
+      const res = { data: await acknowledgeUrgentAlert(data.urgentAlert.id, initialAction.trim()) }
       setData(current => ({
         ...current,
         urgentAlert: {
@@ -178,7 +178,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
       window.dispatchEvent(new CustomEvent('notifications:refresh'))
       showToast('Urgent alert acknowledged and initial action recorded.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to acknowledge urgent alert.', 'error')
+      showToast(errorMessage(error, 'Unable to acknowledge urgent alert.'), 'error')
     } finally {
       setAcknowledgingAlert(false)
     }
@@ -422,7 +422,7 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
                     <button
                       type="button"
                       key={f.id}
-                      onClick={() => downloadProtectedFile(f.url, f.name)}
+                      onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to open the file.'), 'error'))}
                       className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded"
                     >
                       {f.name} ({(f.size / 1024).toFixed(1)} KB)

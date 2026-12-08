@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Spinner from '../Spinner'
@@ -11,6 +10,8 @@ import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
 import FollowUpQueue from './FollowUpQueue'
 import { displayStage, isFinalStage } from '../../utils/caseStages'
 import { listMyConcerns } from '../../lib/concerns'
+import { errorMessage } from '../../lib/supabase'
+import { archiveConcern, getFlaggedStudents, listCaseQueue, listSchoolYears, unarchiveConcern, updateConcernStatus } from '../../lib/caseWork'
 
 const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 'follow_up', 'closure_review', 'closed', 'withdrawn']
 
@@ -63,18 +64,15 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       params.append('sortBy', sortBy)
       params.append('sortOrder', sortOrder)
 
-      // Students read their own list from Supabase; the counselor queue still
-      // uses the Express API until slice 4.
-      const concernsFromServer = isCounselor
-        ? (await axios.get(`/api/concerns?${params.toString()}`)).data
-        : await listMyConcerns(Object.fromEntries(params))
+      const filters = Object.fromEntries(params)
+      const concernsFromServer = isCounselor ? await listCaseQueue(filters) : await listMyConcerns(filters)
       const visibleConcerns = concernsFromServer
 
       setConcerns(visibleConcerns)
       setFilteredConcerns(visibleConcerns)
     } catch (error) {
       console.error('Error fetching concerns:', error)
-      setLoadError(error.response?.data?.message || (!isCounselor && error.message) || 'Unable to load the concern queue. Check the connection and try again.')
+      setLoadError(errorMessage(error, 'Unable to load the concern queue. Check the connection and try again.'))
     } finally {
       setLoading(false)
     }
@@ -86,8 +84,8 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
 
   useEffect(() => {
     if (isCounselor) {
-      axios.get('/api/school-years')
-        .then(({ data }) => {
+      listSchoolYears()
+        .then(data => {
           setSchoolYears(data)
           setActivitySchoolYearId(current => current || String(data.find(year => year.status === 'active')?.id || data[0]?.id || ''))
         })
@@ -98,10 +96,8 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   useEffect(() => {
     if (!isCounselor || !activitySchoolYearId) return
 
-    axios.get('/api/concerns/flagged-students', {
-      params: { schoolYearId: activitySchoolYearId },
-    })
-      .then(({ data }) => setStudentActivity(data))
+    getFlaggedStudents(activitySchoolYearId)
+      .then(data => setStudentActivity(data))
       .catch(() => setStudentActivity({ frequentReporters: [], frequentlyInvolved: [] }))
   }, [isCounselor, activitySchoolYearId, refreshKey, concerns])
 
@@ -178,7 +174,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       setConcerns(prev => prev.map(c =>
         c.id === concernId ? { ...c, status: newStatus, updatedAt: new Date().toISOString() } : c
       ))
-      await axios.patch(`/api/concerns/${concernId}`, { status: newStatus })
+      await updateConcernStatus(concernId, newStatus)
       fetchConcerns()
       window.dispatchEvent(new CustomEvent('notifications:refresh'))
     } catch {
@@ -202,12 +198,12 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
     setConcerns(prev => prev.filter(c => c.id !== concernId))
     setFilteredConcerns(prev => prev.filter(c => c.id !== concernId))
     try {
-      await axios.post(`/api/concerns/${concernId}/archive`, { reason })
+      await archiveConcern(concernId, reason)
       setCurrentPage(1)
       await fetchConcerns()
       showToast('Concern archived successfully.', 'success')
-    } catch {
-      showToast('Failed to archive concern. Please try again.', 'error')
+    } catch (error) {
+      showToast(errorMessage(error, 'Failed to archive concern. Please try again.'), 'error')
       fetchConcerns()
     } finally {
       setDeletingId(null)
@@ -224,13 +220,13 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
     const { reason } = values
     setRestoringId(concernId)
     try {
-      const res = await axios.post(`/api/concerns/${concernId}/unarchive`, { reason })
-      showToast(res.data?.message || 'Concern restored.', 'success')
+      const res = await unarchiveConcern(concernId, reason)
+      showToast(res?.message || 'Concern restored.', 'success')
       setCurrentPage(1)
       await fetchConcerns(statusFilter)
       window.dispatchEvent(new CustomEvent('notifications:refresh'))
     } catch (error) {
-      showToast(error.response?.data?.message || 'Failed to restore concern. Please try again.', 'error')
+      showToast(errorMessage(error, 'Failed to restore concern. Please try again.'), 'error')
     } finally {
       setRestoringId(null)
     }

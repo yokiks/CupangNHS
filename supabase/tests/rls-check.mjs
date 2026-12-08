@@ -392,5 +392,325 @@ for (const fn of ["record_concern_attachments", "list_my_concerns", "get_my_conc
 }
 expect("internal helpers are not callable", await as("other", `select public._notify_concern('${U.other}', ${cid}, 'x')`), "ERROR: permission denied for function _notify_concern");
 
+
+// ---------------------------------------------------------------------------
+// Slice 4: the counselor's case work
+// ---------------------------------------------------------------------------
+// State here: cid ("Threat in the hallway", by Ben, Rica involved) is in triage,
+// pending, assigned to the counselor, with an unacknowledged urgent alert, a
+// pending withdrawal request and follow-ups fu[0..2]. routine.id is closed.
+const sqlVal = (v) => v === null || v === undefined ? "null" : typeof v === "boolean" || typeof v === "number" ? String(v)
+  : typeof v === "object" ? `${lit(JSON.stringify(v))}::jsonb` : lit(v);
+const rpc = async (who, fn, args = {}) => {
+  const rows = await as(who, `select public.${fn}(${Object.entries(args).map(([k, v]) => `p_${k} => ${sqlVal(v)}`).join(", ")}) as r`);
+  return Array.isArray(rows) ? rows[0].r : rows;
+};
+const NOT_ALLOWED = "ERROR: You are not allowed to perform this action.";
+const lastNote = async (user) => (await db.query(`select message, type from public.notifications where user_id = '${user}' order by id desc limit 1`)).rows[0];
+const stageOf = async (id) => (await db.query(`select lifecycle_stage as s from public.concerns where id = ${id}`)).rows[0].s;
+const auditCount = async (type) => (await audits(type)).length;
+const assess = (id, extra = {}) => ({ concern_id: id, severity: "general", severity_rationale: "Low risk", immediate_safety_review_completed: true, immediate_danger_indicators: [], assessment_summary: "Talked with the student", confidentiality_level: "standard", ...extra });
+
+const COUNSELOR_CALLS = [
+  ["list_case_queue", {}], ["update_concern_status", { concern_id: cid, status: "read" }], ["get_case_report", { concern_id: cid }],
+  ["save_case_report", { concern_id: cid }], ["list_urgent_alerts", {}], ["acknowledge_urgent_alert", { alert_id: urgent.urgentAlert.id, initial_action: "x" }],
+  ["generate_concern_report", {}], ["get_flagged_students", {}], ["list_assignable_users", {}], ["list_special_classifications", {}],
+  ["get_assessment", { concern_id: cid }], ["save_assessment", assess(cid)], ["get_classifications", { concern_id: cid }],
+  ["save_classifications", { concern_id: cid, classifications: [] }], ["get_assignments", { concern_id: cid }],
+  ["create_assignment", { concern_id: cid, assigned_user_id: U.counselor, reason: "x" }], ["end_assignment", { concern_id: cid, assignment_id: 1, reason: "x" }],
+  ["get_procedures", { concern_id: cid }], ["save_procedure_decision", { concern_id: cid, procedure_key: "aftercare", decision: "confirmed", reason: "x" }],
+  ["get_interventions", { concern_id: cid }], ["get_referrals", { concern_id: cid }], ["get_coordination", { concern_id: cid }],
+  ["get_case_follow_ups", { concern_id: cid }], ["get_my_follow_up_queue", {}], ["get_case_disposition", { concern_id: cid }],
+  ["review_closure", { concern_id: cid }], ["archive_concern", { concern_id: cid, reason: "x" }], ["unarchive_concern", { concern_id: cid }],
+  ["reopen_concern", { concern_id: cid, reason: "x", target_stage: "assessed" }],
+  ["decide_withdrawal", { concern_id: cid, request_id: wr.id, decision: "approved", decision_note: "x", student_decision_note: "x", continuing_school_action: "x" }],
+];
+const auditsBefore4 = await auditTotal();
+for (const who of ["other", "adviser"]) {
+  const refused = [];
+  for (const [fn, args] of COUNSELOR_CALLS) if ((await rpc(who, fn, args)) !== NOT_ALLOWED) refused.push(fn);
+  expect(`${who} is refused by every counselor function`, refused, []);
+}
+expect("refused calls change nothing", [await auditTotal() - auditsBefore4, await stageOf(cid)], [0, "triage"]);
+expect("adviser cannot read messages", await rpc("adviser", "get_concern_messages", { concern_id: cid }), NOT_ALLOWED);
+expect("permission is checked before the concern exists", await rpc("other", "get_assessment", { concern_id: 999999 }), NOT_ALLOWED);
+expect("unknown concern", await rpc("counselor", "get_assessment", { concern_id: 999999 }), "ERROR: Concern not found.");
+
+// Queue
+const queue = await rpc("counselor", "list_case_queue");
+expect("queue lists active concerns newest first", queue.map((c) => c.title), ["Math help", "Threat in the hallway", "t"]);
+const qc = queue.find((c) => c.id === cid);
+expect("queue row has the counselor fields", [qc.firstName, qc.studentId, qc.concernCount, qc.immediateActionRequired, qc.urgentAlert.acknowledged, qc.activeAssignment.assignedUserName, qc.involvedStudents.map((s) => s.firstName), qc.unreadMessages, qc.nextFollowUp.contactType, qc.assessment],
+  ["Ben", "109323000200", 2, true, false, "Gia Lim", ["Rica"], 1, "Meeting", null]);
+expect("queue filters by stage", (await rpc("counselor", "list_case_queue", { lifecycle_stage: "triage" })).map((c) => c.id), [cid]);
+expect("queue filters by assignee", (await rpc("counselor", "list_case_queue", { assignee_id: U.counselor })).map((c) => c.id), [routine.id, cid]);
+expect("queue filters unassessed", (await rpc("counselor", "list_case_queue", { severity: "unassessed" })).length, 3);
+expect("queue sorts ascending", (await rpc("counselor", "list_case_queue", { sort_order: "ASC" })).map((c) => c.title), ["t", "Threat in the hallway", "Math help"]);
+expect("archive view starts empty", await rpc("counselor", "list_case_queue", { archive_state: "archived" }), []);
+
+// Status
+expect("status must be known", await rpc("counselor", "update_concern_status", { concern_id: cid, status: "done" }), "ERROR: Invalid status value.");
+expect("resolved goes through closure", await rpc("counselor", "update_concern_status", { concern_id: cid, status: "resolved" }), "ERROR: Use the controlled closure workflow to close a concern.");
+expect("status cannot skip a step", await rpc("counselor", "update_concern_status", { concern_id: cid, status: "in_review" }), "ERROR: Concern status cannot move from pending to in_review.");
+expect("closed case is read-only", await rpc("counselor", "update_concern_status", { concern_id: routine.id, status: "read" }), "ERROR: Closed or withdrawn cases are read-only until formally reopened.");
+expect("counselor marks the concern read", (await rpc("counselor", "update_concern_status", { concern_id: cid, status: "read" })).status, "read");
+expect("status change recorded", (await db.query(`select changed_by, old_status, new_status from public.concern_status_history where concern_id = ${cid} order by id desc limit 1`)).rows[0], { changed_by: U.counselor, old_status: "pending", new_status: "read" });
+expect("student and involved student notified", [(await lastNote(U.other)).message, (await lastNote(U.reg)).message],
+  ["Threat in the hallway — Your concern has been read by the guidance counselor.", "A concern in which you are listed has a status update: Your concern has been read by the guidance counselor."]);
+expect("read cannot go back to pending", await rpc("counselor", "update_concern_status", { concern_id: cid, status: "pending" }), "ERROR: Concern status cannot move from read to pending.");
+expect("status changes are not audited (Express didn't)", await auditTotal(), auditsBefore4);
+
+// Urgent alerts
+expect("open urgent alerts", (await rpc("counselor", "list_urgent_alerts", { acknowledged: "false" })).map((a) => [a.concernId, a.concern.studentName, a.triggeringIndicators]), [[cid, "Ben Reyes", ["immediateDanger", "violenceThreat"]]]);
+expect("acknowledging needs the initial action", await rpc("counselor", "acknowledge_urgent_alert", { alert_id: urgent.urgentAlert.id, initial_action: " " }), "ERROR: Record the initial action taken before acknowledging the alert.");
+expect("unknown alert", await rpc("counselor", "acknowledge_urgent_alert", { alert_id: 999999, initial_action: "x" }), "ERROR: Urgent alert not found.");
+expect("counselor acknowledges", (({ acknowledged, initialAction, acknowledgedBy }) => ({ acknowledged, initialAction, acknowledgedBy }))(await rpc("counselor", "acknowledge_urgent_alert", { alert_id: urgent.urgentAlert.id, initial_action: "Called the student in" })), { acknowledged: true, initialAction: "Called the student in", acknowledgedBy: U.counselor });
+expect("second acknowledgement keeps the first", (await rpc("counselor", "acknowledge_urgent_alert", { alert_id: urgent.urgentAlert.id, initial_action: "Other" })).initialAction, "Called the student in");
+expect("no open alerts left", await rpc("counselor", "list_urgent_alerts", { acknowledged: "false" }), []);
+
+// Assignments
+expect("assignees are active counselors", (await rpc("counselor", "list_assignable_users")).assignees.map((a) => a.id), [U.counselor]);
+expect("assignment needs a reason", await rpc("counselor", "create_assignment", { concern_id: cid, assigned_user_id: U.counselor, reason: "" }), "ERROR: Select an authorized assignee and record the assignment reason.");
+expect("adviser cannot be assigned", await rpc("counselor", "create_assignment", { concern_id: cid, assigned_user_id: U.adviser, reason: "x" }), "ERROR: The selected user is not an authorized case assignee.");
+const asg = (await rpc("counselor", "create_assignment", { concern_id: cid, assigned_user_id: U.counselor, reason: "Taking over" })).assignment;
+expect("reassignment ends the earlier one", (await db.query(`select reason, end_reason, ended_at is null as open from public.concern_assignments where concern_id = ${cid} order by id`)).rows,
+  [{ reason: "Automatically assigned to the only active guidance counselor.", end_reason: "Reassigned by authorized guidance personnel", open: false }, { reason: "Taking over", end_reason: null, open: true }]);
+expect("assignments listed newest first", (await rpc("counselor", "get_assignments", { concern_id: cid })).assignments.map((a) => a.id)[0], asg.id);
+expect("ending needs a reason", await rpc("counselor", "end_assignment", { concern_id: cid, assignment_id: asg.id, reason: "" }), "ERROR: An end reason is required.");
+expect("ending an unknown assignment", await rpc("counselor", "end_assignment", { concern_id: cid, assignment_id: 999999, reason: "x" }), "ERROR: Active assignment not found.");
+expect("assignment audited", (await audits("assignment_created")).map((a) => [a.actor, a.type, a.id]), [[U.counselor, "assignment", String(asg.id)]]);
+
+// Assessment
+const ga = await rpc("counselor", "get_assessment", { concern_id: cid });
+expect("assessment view", [ga.assessment, ga.lifecycleStage, ga.concernContext.safetyResponses.immediateDanger, ga.concernContext.immediateActionRequired], [null, "triage", "yes", true]);
+expect("assessment view audited", (await audits("case_view")).filter((a) => a.type === "assessment").length, 1);
+expect("severity must be valid", await rpc("counselor", "save_assessment", assess(cid, { severity: "huge" })), "ERROR: Select a valid severity and confidentiality level.");
+expect("safety review must be done", await rpc("counselor", "save_assessment", assess(cid, { immediate_safety_review_completed: false })), "ERROR: Complete the immediate-safety review before saving the assessment.");
+expect("summary is required", await rpc("counselor", "save_assessment", assess(cid, { assessment_summary: " " })), "ERROR: Assessment summary and severity rationale are required.");
+expect("indicators must be text", await rpc("counselor", "save_assessment", assess(cid, { immediate_danger_indicators: [1] })), "ERROR: Immediate-danger indicators are invalid.");
+expect("deadline must be a date", await rpc("counselor", "save_assessment", assess(cid, { response_due_at: "soon" })), "ERROR: Response deadline is invalid.");
+expect("high risk needs a deadline", await rpc("counselor", "save_assessment", assess(cid, { severity: "high_risk" })), "ERROR: High-Risk assessment requires an active authorized assignment and response deadline.");
+const saved = await rpc("counselor", "save_assessment", assess(cid, { severity: "high_risk", confidentiality_level: "restricted", immediate_danger_indicators: ["weapon mentioned"], response_due_at: "2026-12-20T00:00:00Z" }));
+expect("high-risk assessment saved", [saved.assessment.severity, saved.assessment.immediateDangerIndicators, saved.assessment.assessorName, saved.lifecycleStage, await stageOf(cid)], ["high_risk", ["weapon mentioned"], "Gia Lim", "assessed", "assessed"]);
+expect("assessment audited with severity only", (await audits("assessment_changed")).map((a) => [a.type, a.meta.severity, a.meta.confidentialityLevel, Object.keys(a.meta).length]), [["assessment", "high_risk", "restricted", 2]]);
+
+// Classifications
+expect("classifications must be a list", await rpc("counselor", "save_classifications", { concern_id: cid, classifications: { key: "bullying" } }), "ERROR: Classifications must be an array.");
+expect("each needs a reason", await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "bullying", reason: " " }] }), "ERROR: Each classification requires a reason.");
+expect("no duplicates", await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "bullying", reason: "a" }, { key: "bullying", reason: "b" }] }), "ERROR: Duplicate classifications are not allowed.");
+expect("unknown classification", await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "nope", reason: "a" }] }), "ERROR: One or more classifications are invalid.");
+expect("classification saved", (await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "safety_risk", reason: "Threat reported" }] })).classifications.map((c) => [c.key, c.reason, c.classifiedBy]), [["safety_risk", "Threat reported", "Gia Lim"]]);
+expect("replacing classifications deactivates the old", (await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "harassment", reason: "Online messages" }] })).classifications.map((c) => c.key), ["harassment"]);
+await rpc("counselor", "save_classifications", { concern_id: cid, classifications: [{ key: "safety_risk", reason: "Threat reported" }, { key: "harassment", reason: "Online messages" }] });
+expect("classification catalog lists mapped procedures", (await rpc("counselor", "list_special_classifications")).classifications.find((c) => c.key === "safety_risk").policiesAndProcedures.length > 0, true);
+expect("queue filters by classification", (await rpc("counselor", "list_case_queue", { classification: "harassment" })).map((c) => c.id), [cid]);
+
+// Procedures
+const procs = await rpc("counselor", "get_procedures", { concern_id: cid });
+expect("category suggestion listed", procs.procedures.filter((p) => p.key === "guidance_intervention").map((p) => [p.source, p.decision]), [["category_suggestion", "suggested"]]);
+expect("classification suggestions listed", procs.procedures.some((p) => p.source === "classification_suggestion"), true);
+expect("all active procedures available", procs.availableProcedures.length, Number((await db.query("select count(*) as c from public.policies_and_procedures where active")).rows[0].c));
+expect("decision must be valid", await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "guidance_intervention", decision: "maybe" }), "ERROR: Select a valid procedure decision.");
+expect("unknown procedure", await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "nope", decision: "confirmed" }), "ERROR: Procedure not found.");
+expect("removing a suggestion needs a reason", await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "guidance_intervention", decision: "removed" }), "ERROR: A reason is required when removing a suggestion or adding a manual procedure.");
+expect("manual procedure needs a reason", await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "career_guidance", decision: "confirmed" }), "ERROR: A reason is required when removing a suggestion or adding a manual procedure.");
+expect("checkpoints block completion", await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "anti_bullying", decision: "completed", reason: "x" }), "ERROR: Complete all required procedure checkpoints before marking this procedure completed.");
+expect("suggestion confirmed without a reason", (await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "guidance_intervention", decision: "confirmed" })).procedures.find((p) => p.key === "guidance_intervention").decision, "confirmed");
+expect("manual procedure added with a reason", (await rpc("counselor", "save_procedure_decision", { concern_id: cid, procedure_key: "career_guidance", decision: "confirmed", reason: "Student asked" })).procedures.find((p) => p.key === "career_guidance").source, "manual");
+expect("procedure decisions audited", (await audits("procedure_changed")).map((a) => a.meta.decision), ["confirmed", "confirmed"]);
+
+// Interventions
+const iv = (extra = {}) => ({ concern_id: cid, intervention_type: "Counseling", plan: "Weekly sessions", responsible_user_id: U.counselor, target_outcome: "Feels safe", ...extra });
+expect("intervention fields required", await rpc("counselor", "create_intervention", iv({ plan: "" })), "ERROR: Intervention type, plan, responsible counselor, target outcome, and valid status are required.");
+expect("completed intervention needs an outcome", await rpc("counselor", "create_intervention", iv({ status: "completed" })), "ERROR: Record the intervention outcome before completion.");
+expect("responsible must be a counselor", await rpc("counselor", "create_intervention", iv({ responsible_user_id: U.adviser })), "ERROR: Select an authorized responsible counselor.");
+const intervention = (await rpc("counselor", "create_intervention", iv({ status: "in_progress" }))).intervention;
+expect("intervention started", [intervention.status, intervention.startedAt !== null, intervention.responsibleUserName, await stageOf(cid)], ["in_progress", true, "Gia Lim", "active_intervention"]);
+expect("intervention status must be valid", await rpc("counselor", "update_intervention", { concern_id: cid, intervention_id: intervention.id, status: "paused" }), "ERROR: A valid intervention status is required.");
+expect("unknown intervention", await rpc("counselor", "update_intervention", { concern_id: cid, intervention_id: 999999, status: "planned" }), "ERROR: Intervention not found.");
+expect("completion needs an outcome", await rpc("counselor", "update_intervention", { concern_id: cid, intervention_id: intervention.id, status: "completed" }), "ERROR: Record the intervention outcome before completion.");
+expect("intervention completed", (await rpc("counselor", "update_intervention", { concern_id: cid, intervention_id: intervention.id, status: "completed", outcome: "Improved" })).intervention.completedAt !== null, true);
+expect("interventions listed and audited", [(await rpc("counselor", "get_interventions", { concern_id: cid })).interventions.length, await auditCount("intervention_created"), await auditCount("intervention_changed")], [1, 1, 1]);
+
+// Referrals
+const rf = (extra = {}) => ({ concern_id: cid, destination_type: "health_service", destination_name: "RHU", urgency: "priority", reason: "Assessment", information_disclosed: "Summary only", authority_or_consent_note: "Parent consent", ...extra });
+expect("referral fields required", await rpc("counselor", "create_referral", rf({ authority_or_consent_note: "" })), "ERROR: Destination, urgency, reason, disclosed information, and authority/consent note are required.");
+const referral = (await rpc("counselor", "create_referral", rf())).referral;
+expect("referral planned", [referral.status, referral.referredByName], ["planned", "Gia Lim"]);
+const moveReferral = (status, reason = "Update", extra = {}) => rpc("counselor", "update_referral", { concern_id: cid, referral_id: referral.id, status, change_reason: reason, ...extra });
+expect("change needs a reason", await moveReferral("sent", ""), "ERROR: A valid status and change reason are required.");
+expect("unknown referral", await rpc("counselor", "update_referral", { concern_id: cid, referral_id: 999999, status: "sent", change_reason: "x" }), "ERROR: Referral not found.");
+expect("same status refused", await moveReferral("planned"), "ERROR: Referral already has that status.");
+expect("transition rules", await moveReferral("completed"), "ERROR: Referral cannot move from planned to completed.");
+expect("referral sent", [(await moveReferral("sent", "Handed over")).referral.referredAt !== null, await stageOf(cid)], [true, "referred"]);
+await moveReferral("accepted", "Confirmed by RHU");
+expect("completion needs an outcome", await moveReferral("completed"), "ERROR: Record the referral outcome before completion.");
+expect("referral history kept", (await rpc("counselor", "get_referrals", { concern_id: cid })).referrals[0].statusHistory.map((h) => [h.oldStatus, h.newStatus, h.changeReason]),
+  [[null, "planned", "Referral plan created."], ["planned", "sent", "Handed over"], ["sent", "accepted", "Confirmed by RHU"]]);
+
+// Coordination
+const co = (extra = {}) => ({ concern_id: cid, coordination_type: "parent", person_contacted: "Rosa Cruz", contact_method: "Phone", reason: "Update", information_disclosed: "Meeting time", authority_or_consent_note: "Policy", ...extra });
+expect("coordination fields required", await rpc("counselor", "create_coordination", co({ contact_method: " " })), "ERROR: Coordination type, person, method, reason, disclosed information, authority, and delivery status are required.");
+expect("delivery status must be valid", await rpc("counselor", "create_coordination", co({ delivery_status: "lost" })), "ERROR: Coordination type, person, method, reason, disclosed information, authority, and delivery status are required.");
+const coord = (await rpc("counselor", "create_coordination", co({ delivery_status: "sent" }))).coordination;
+expect("coordination recorded", [coord.deliveryStatus, coord.coordinatedAt !== null, coord.authorizedByName], ["sent", true, "Gia Lim"]);
+expect("update needs a valid status", await rpc("counselor", "update_coordination", { concern_id: cid, coordination_id: coord.id, delivery_status: "x" }), "ERROR: A valid delivery status is required.");
+expect("unknown coordination", await rpc("counselor", "update_coordination", { concern_id: cid, coordination_id: 999999, delivery_status: "sent" }), "ERROR: Coordination record not found.");
+expect("coordination delivered", (await rpc("counselor", "update_coordination", { concern_id: cid, coordination_id: coord.id, delivery_status: "delivered", outcome: "Parent informed" })).coordination.outcome, "Parent informed");
+expect("coordination audited", [await auditCount("coordination_created"), await auditCount("coordination_changed")], [1, 1]);
+
+// Follow-ups
+const fuArgs = (extra = {}) => ({ concern_id: cid, assigned_owner_id: U.counselor, due_at: "2026-12-30T01:00:00Z", contact_type: "Check-in", next_action: "Talk", ...extra });
+expect("follow-up fields required", await rpc("counselor", "create_follow_up", fuArgs({ due_at: "later" })), "ERROR: Owner, valid due date, contact type, and next action are required.");
+expect("shared follow-up needs a note", await rpc("counselor", "create_follow_up", fuArgs({ student_visible: true })), "ERROR: Add a student-safe appointment note when sharing the follow-up.");
+expect("owner must be a counselor", await rpc("counselor", "create_follow_up", fuArgs({ assigned_owner_id: U.adviser })), "ERROR: Select an authorized follow-up owner.");
+const newFu = (await rpc("counselor", "create_follow_up", fuArgs({ student_visible: true, student_note: "Room 2" }))).followUp;
+expect("follow-up scheduled", [newFu.status, newFu.assignedOwnerName, newFu.studentNote, await stageOf(cid)], ["scheduled", "Gia Lim", "Room 2", "follow_up"]);
+expect("owner and student notified", [await lastNote(U.counselor), (await lastNote(U.other)).message],
+  [{ message: "A follow-up has been assigned to you.", type: "info" }, "A Guidance Office follow-up has been scheduled. Open your concern for the approved appointment details."]);
+const upd = (id, extra = {}) => rpc("counselor", "update_follow_up", { concern_id: cid, follow_up_id: id, assigned_owner_id: U.counselor, due_at: "2026-12-29T02:00:00Z", status: "scheduled", reason: "Moved", ...extra });
+expect("update needs a reason", await upd(fu[0], { reason: "" }), "ERROR: Owner, valid due date, status, and change reason are required.");
+expect("update status must be allowed", await upd(fu[0], { status: "completed" }), "ERROR: Owner, valid due date, status, and change reason are required.");
+expect("unknown follow-up", await upd(999999), "ERROR: Follow-up not found.");
+expect("finished follow-up cannot move", await upd(fu[2]), "ERROR: Completed, missed, or cancelled follow-ups cannot be rescheduled.");
+const moved = (await upd(fu[0], { student_visible: true, student_note: "New room" })).followUp;
+expect("new time clears the student's answer", [moved.studentResponse, moved.studentResponseNote, moved.studentNote], [null, null, "New room"]);
+expect("reschedule notifies owner and student", [(await lastNote(U.counselor)).message, (await lastNote(U.other)).message],
+  ["An assigned follow-up has been rescheduled.", "A Guidance Office follow-up appointment has been updated. Open your concern for approved details."]);
+expect("same time keeps the answer", await (async () => {
+  await db.exec(`update public.concern_follow_ups set student_response = 'confirmed' where id = ${fu[0]}`);
+  return (await upd(fu[0], { student_visible: true, student_note: "New room" })).followUp.studentResponse;
+})(), "confirmed");
+expect("completion fields required", await rpc("counselor", "complete_follow_up", { concern_id: cid, follow_up_id: fu[1], progress_outcome: "ok", remaining_risk: "", next_action: "x" }), "ERROR: Outcome, remaining risk, and next action are required.");
+expect("only an active follow-up completes", await rpc("counselor", "complete_follow_up", { concern_id: cid, follow_up_id: fu[2], progress_outcome: "ok", remaining_risk: "low", next_action: "x" }), "ERROR: Only an active follow-up can be completed.");
+const done = await rpc("counselor", "complete_follow_up", { concern_id: cid, follow_up_id: fu[1], progress_outcome: "Better", remaining_risk: "Low", next_action: "Check again", next_follow_up_at: "2027-01-05T01:00:00Z" });
+expect("completion schedules the next one", [done.followUp.status, typeof done.nextFollowUpId, (await lastNote(U.counselor)).message], ["completed", "number", "A next follow-up has been assigned after completion of the previous follow-up."]);
+expect("follow-ups audited", [await auditCount("follow_up_created"), await auditCount("follow_up_changed"), await auditCount("follow_up_completed")], [1, 2, 1]);
+const overdueId = (await db.query(`insert into public.concern_follow_ups (concern_id, assigned_owner_id, due_at, contact_type, status) values (${cid}, '${U.counselor}', now() - interval '2 days', 'Missed call', 'scheduled') returning id`)).rows[0].id;
+const notesBeforeQueue = await notifCount(U.counselor);
+const fq = await rpc("counselor", "get_my_follow_up_queue");
+expect("queue counts", [fq.counts.overdue, fq.counts.high_risk, fq.followUps.length], [1, fq.followUps.length, fq.followUps.length]);
+expect("overdue follow-up marked due", (await db.query(`select status from public.concern_follow_ups where id = ${overdueId}`)).rows[0].status, "due");
+expect("overdue reminder and high-risk escalation sent once", [await notifCount(U.counselor) - notesBeforeQueue, (await rpc("counselor", "get_my_follow_up_queue"), await notifCount(U.counselor) - notesBeforeQueue)], [2, 2]);
+expect("escalation text", (await db.query(`select message from public.notifications where user_id = '${U.counselor}' order by id desc limit 2`)).rows.map((r) => r.message),
+  ["A High-Risk follow-up is overdue and requires authorized review.", "A follow-up assigned to you is overdue. Review the case queue."]);
+expect("queue filter", (await rpc("counselor", "get_my_follow_up_queue", { queue: "overdue" })).followUps.map((f) => f.id), [overdueId]);
+await db.exec(`update public.concern_follow_ups set status = 'cancelled' where id = ${overdueId}`);
+
+// Messages
+expect("student reads the thread", await (async () => { const t = await rpc("other", "get_concern_messages", { concern_id: cid }); return [t.messages.map((m) => m.body), t.canReply]; })(), [["hello", "mine"], true]);
+expect("reading marks messages read", (await rpc("other", "list_my_concerns")).find((c) => c.id === cid).unreadMessages, 0);
+expect("involved student cannot read the thread", await rpc("reg", "get_concern_messages", { concern_id: cid }), "ERROR: You are not allowed to access this concern.");
+const post = (who, body, extra = {}) => rpc(who, "post_concern_message", { concern_id: cid, body, ...extra });
+expect("message needs text", await post("other", "  "), "ERROR: Write a message before sending.");
+expect("message length limit", await post("other", "x".repeat(5001)), "ERROR: Messages must not exceed 5000 characters.");
+expect("five attachments at most", await post("other", "files", { files: Array.from({ length: 6 }, () => ({})) }), "ERROR: A maximum of 5 attachments is allowed per message.");
+expect("internal notes take no files", await post("counselor", "note", { internal: true, files: [{}] }), "ERROR: Internal notes cannot include attachments.");
+expect("another student cannot post", await post("reg", "hi"), "ERROR: You are not allowed to access this concern.");
+await as("other", `insert into storage.objects (bucket_id, name, metadata) values ('concern-attachments', '${cid}/msg.png', '${meta("image/png", 2000)}')`);
+expect("message file must be uploaded", await post("other", "see file", { files: [{ path: `${cid}/gone.png`, originalName: "gone.png", mime: "image/png", size: 1 }] }), "ERROR: Uploaded attachment was not found. Please upload it again.");
+expect("failed post saves no message", n((await db.query(`select id from public.concern_messages where body = 'see file'`)).rows), 0);
+const sent = (await post("other", "see file", { internal: true, files: [{ path: `${cid}/msg.png`, originalName: "msg.png", mime: "image/png", size: 1 }] })).message;
+expect("student message with a file", [sent.internal, sent.senderName, sent.mine, sent.attachments.map((a) => [a.name, a.size])], [false, "Ben Reyes", true, [["msg.png", 2000]]]);
+expect("counselors notified of a student message", (await lastNote(U.counselor)).message, 'New student message on "Threat in the hallway".');
+const studentNotes = await notifCount(U.other);
+expect("internal note", (await post("counselor", "Keep an eye on this", { internal: true })).message.internal, true);
+expect("internal note does not notify the student", await notifCount(U.other), studentNotes);
+expect("counselor reply", (await post("counselor", "Please drop by")).message.senderName, "Guidance Office");
+expect("student notified of the reply", (await lastNote(U.other)).message, "The Guidance Office sent you a message about your concern.");
+expect("student never sees internal notes", (await rpc("other", "get_concern_messages", { concern_id: cid })).messages.map((m) => m.body), ["hello", "mine", "see file", "Please drop by"]);
+expect("counselor unread count clears on read", [(await rpc("counselor", "list_case_queue")).find((c) => c.id === cid).unreadMessages, (await rpc("counselor", "get_concern_messages", { concern_id: cid }), (await rpc("counselor", "list_case_queue")).find((c) => c.id === cid).unreadMessages)], [2, 0]);
+expect("messages audited", await auditCount("message_posted"), 3);
+expect("message file opens through slice 3", one(await as("counselor", `select public.open_concern_attachment(${sent.attachments[0].id})`)).path, `${cid}/msg.png`);
+
+// Counselor report
+const rep = await rpc("counselor", "save_case_report", { concern_id: cid, findings: "Confirmed", follow_up_required: true });
+expect("report saved", [rep.findings, rep.counselorId, rep.followUpRequired], ["Confirmed", U.counselor, true]);
+expect("no legacy follow-up while one is active", n((await db.query(`select id from public.concern_follow_ups where concern_id = ${cid} and legacy_requirement`)).rows), 0);
+const full = await rpc("counselor", "get_case_report", { concern_id: cid });
+expect("full report", [full.student.lrn, full.report.findings, full.urgentAlert.acknowledgedBy.name, full.assessment.severity, full.assignment.name, full.referrals.length, full.statusHistory.map((h) => h.changedBy), full.files.some((f) => f.path === `${cid}/msg.png`)],
+  ["109323000200", "Confirmed", "Gia Lim", "high_risk", "Gia Lim", 1, ["Ben Reyes", "Gia Lim"], true]);
+expect("report save and view audited", [await auditCount("case_report_changed"), (await audits("case_view")).filter((a) => a.type === "case_report" && a.actor === U.counselor).length], [1, 1]);
+
+// Overall report and flagged students
+expect("report dates must be valid", await rpc("counselor", "generate_concern_report", { start_date: "not a date" }), "ERROR: Report dates are invalid.");
+const overall = await rpc("counselor", "generate_concern_report");
+expect("overall report summary", [overall.summary.total, overall.summary.byStatus, overall.summary.byCategory.other, overall.concerns.length], [3, { read: 1, pending: 2, resolved: 0, in_review: 0 }, 1, 3]);
+expect("overall report filters by category (legacy rows match by name)", (await rpc("counselor", "generate_concern_report", { category: "academic" })).summary.total, 2);
+expect("export audited", (await audits("case_export")).map((a) => a.type), ["overall_report", "overall_report"]);
+expect("school year must be valid", await rpc("counselor", "get_flagged_students", { school_year_id: 0 }), "ERROR: A valid school year is required.");
+expect("unknown school year", await rpc("counselor", "get_flagged_students", { school_year_id: 999 }), "ERROR: School year not found.");
+const flagged = await rpc("counselor", "get_flagged_students");
+expect("frequent reporters", [flagged.schoolYear.label, flagged.frequentReporters.map((s) => [s.firstName, s.reportCount]), flagged.frequentlyInvolved], ["2026-2027", [["Ben", 2]], []]);
+
+// Withdrawal decision
+expect("decision fields required", await rpc("counselor", "decide_withdrawal", { concern_id: cid, request_id: wr.id, decision: "rejected", decision_note: "x", student_decision_note: "", continuing_school_action: "x" }), "ERROR: Decision, internal note, student-safe note, and continuing-school-action disposition are required.");
+expect("unknown request", await rpc("counselor", "decide_withdrawal", { concern_id: cid, request_id: 999999, decision: "rejected", decision_note: "x", student_decision_note: "x", continuing_school_action: "x" }), "ERROR: Withdrawal request not found.");
+const decide = (decision) => rpc("counselor", "decide_withdrawal", { concern_id: cid, request_id: wr.id, decision, decision_note: "Safety first", student_decision_note: "We will keep helping", continuing_school_action: "Monitoring" });
+expect("counselor rejects the withdrawal", (await decide("rejected")).decision, "rejected");
+expect("decision is final", await decide("approved"), "ERROR: Withdrawal request was already decided.");
+expect("student told of the decision", (await lastNote(U.other)).message, "Your withdrawal request was rejected. Open the concern to view the decision note.");
+expect("disposition lists the decided request", (await rpc("counselor", "get_case_disposition", { concern_id: cid })).withdrawalRequests.map((w) => [w.decision, w.decision_note]), [["rejected", "Safety first"]]);
+
+// Closure review on a case with open work
+const review = await rpc("counselor", "review_closure", { concern_id: cid });
+expect("open work blocks closure", [review.eligible, review.items.filter((i) => !i.complete).map((i) => i.key)], [false, ["procedures", "referrals", "follow_ups"]]);
+const closeArgs = (id) => ({ concern_id: id, closure_reason: "Resolved", case_outcome: "Safe", intervention_disposition: "Done", referral_disposition: "None", follow_up_disposition: "None", residual_risk: "Low", student_safe_summary: "We are done" });
+expect("closure fields required", await rpc("counselor", "close_concern", { ...closeArgs(cid), residual_risk: "" }), "ERROR: All closure disposition and student-safe summary fields are required.");
+expect("ineligible case cannot close", await rpc("counselor", "close_concern", closeArgs(cid)), "ERROR: Run a fresh eligible closure review before closing the case.");
+expect("archive needs a closed case", await rpc("counselor", "archive_concern", { concern_id: cid, reason: "Old" }), "ERROR: Only closed or withdrawn cases may enter the records archive.");
+
+// Full lifecycle on a simple case
+const seat = await submitAs("reg", { title: "Seat change", category: "academic" });
+await rpc("counselor", "save_assessment", assess(seat.id));
+const r1 = await rpc("counselor", "review_closure", { concern_id: seat.id });
+expect("simple case is eligible", [r1.eligible, typeof r1.reviewId, await stageOf(seat.id)], [true, "number", "closure_review"]);
+await rpc("counselor", "save_case_report", { concern_id: seat.id, admin_notes: "One more note" });
+expect("a change during review sends the case back", await stageOf(seat.id), "assessed");
+expect("closing needs a fresh review", await rpc("counselor", "close_concern", closeArgs(seat.id)), "ERROR: Run a fresh eligible closure review before closing the case.");
+await rpc("counselor", "review_closure", { concern_id: seat.id });
+const closed = await rpc("counselor", "close_concern", closeArgs(seat.id));
+expect("case closed", [closed.lifecycleStage, (await db.query(`select status from public.concerns where id = ${seat.id}`)).rows[0].status, (await lastNote(U.reg)).message],
+  ["closed", "resolved", "Your case has been closed. Open the concern to view the Guidance Office closing summary."]);
+expect("closed case is read-only", await rpc("counselor", "save_assessment", assess(seat.id)), "ERROR: Closed or withdrawn cases are read-only until formally reopened.");
+expect("closed case cannot be reviewed", await rpc("counselor", "review_closure", { concern_id: seat.id }), "ERROR: This case already has a final lifecycle disposition.");
+expect("closed case cannot close again", await rpc("counselor", "close_concern", closeArgs(seat.id)), "ERROR: Case is already closed.");
+expect("closed thread takes no replies", [(await rpc("reg", "get_concern_messages", { concern_id: seat.id })).canReply, await rpc("reg", "post_concern_message", { concern_id: seat.id, body: "hi" })],
+  [false, "ERROR: This concern is closed or archived. Contact the Guidance Office if you need further help."]);
+expect("disposition lists the closure", (await rpc("counselor", "get_case_disposition", { concern_id: seat.id })).closures.map((c) => [c.caseOutcome, c.closedByName]), [["Safe", "Gia Lim"]]);
+expect("archive needs a reason", await rpc("counselor", "archive_concern", { concern_id: seat.id, reason: " " }), "ERROR: An archive reason is required.");
+expect("closed case archived", (await rpc("counselor", "archive_concern", { concern_id: seat.id, reason: "School year ended" })).message, "Closed case moved to the records archive.");
+expect("archived case leaves the active queue", [(await rpc("counselor", "list_case_queue")).some((c) => c.id === seat.id), (await rpc("counselor", "list_case_queue", { archive_state: "archived" })).map((c) => c.id)], [false, [seat.id]]);
+expect("already archived", await rpc("counselor", "archive_concern", { concern_id: seat.id, reason: "x" }), "ERROR: Concern is already archived.");
+expect("archived case is read-only", await rpc("counselor", "save_case_report", { concern_id: seat.id }), "ERROR: Archived records are read-only. Return the record from archive before making changes.");
+expect("archived case cannot be reviewed", await rpc("counselor", "review_closure", { concern_id: seat.id }), "ERROR: Unarchive the record before closure review.");
+expect("archived case cannot be reopened", await rpc("counselor", "reopen_concern", { concern_id: seat.id, reason: "x", target_stage: "assessed" }), "ERROR: Unarchive the record before reopening.");
+expect("only archived cases unarchive", await rpc("counselor", "unarchive_concern", { concern_id: cid }), "ERROR: Archived concern not found.");
+expect("case returned from archive", (await rpc("counselor", "unarchive_concern", { concern_id: seat.id })).message, "Concern returned from the records archive.");
+expect("archive history kept", (await rpc("counselor", "get_case_disposition", { concern_id: seat.id })).archiveEvents.map((e) => [e.action, e.reason]),
+  [["unarchived", "Returned to active records by authorized guidance personnel."], ["archived", "School year ended"]]);
+expect("reopen needs a reason and stage", await rpc("counselor", "reopen_concern", { concern_id: seat.id, reason: "x", target_stage: "closed" }), "ERROR: A reopening reason and approved active stage are required.");
+expect("only closed cases reopen", await rpc("counselor", "reopen_concern", { concern_id: cid, reason: "x", target_stage: "assessed" }), "ERROR: Only closed or withdrawn cases can be reopened.");
+expect("case reopened", [await rpc("counselor", "reopen_concern", { concern_id: seat.id, reason: "New incident", target_stage: "follow_up" }), (await lastNote(U.reg)).message],
+  [{ status: "in_review", lifecycleStage: "follow_up" }, "Your case has been reopened for further Guidance Office action."]);
+await rpc("counselor", "save_case_report", { concern_id: seat.id, follow_up_required: true });
+expect("report checkbox creates a legacy follow-up", (await db.query(`select due_at, contact_type, legacy_requirement, student_visible from public.concern_follow_ups where concern_id = ${seat.id}`)).rows,
+  [{ due_at: null, contact_type: "Report checkbox follow-up requirement", legacy_requirement: true, student_visible: false }]);
+expect("legacy follow-up shows in the queue", (await rpc("counselor", "get_my_follow_up_queue", { queue: "legacy" })).followUps.map((f) => f.concernId), [seat.id]);
+expect("lifecycle actions audited", [await auditCount("closure_reviewed"), await auditCount("case_closed"), await auditCount("record_archived"), await auditCount("record_unarchived"), await auditCount("case_reopened"), await auditCount("withdrawal_decided")], [3, 1, 1, 1, 1, 1]);
+
+// Approving a withdrawal ends the case
+const wr2 = one(await as("other", `select public.request_concern_withdrawal(${cid}, 'Really settled now')`));
+expect("approved withdrawal", [(await rpc("counselor", "decide_withdrawal", { concern_id: cid, request_id: wr2.id, decision: "approved", decision_note: "ok", student_decision_note: "ok", continuing_school_action: "None" })).lifecycleStage,
+  (await db.query(`select status from public.concerns where id = ${cid}`)).rows[0].status], ["withdrawn", "resolved"]);
+expect("withdrawn case is read-only", await rpc("counselor", "create_follow_up", fuArgs()), "ERROR: Closed or withdrawn cases are read-only until formally reopened.");
+expect("audit metadata holds no free text", n((await db.query("select id from public.audit_events where safe_metadata::text ~* 'taking over|safety first|threat reported|school year ended'")).rows), 0);
+
+for (const fn of [...new Set([...COUNSELOR_CALLS.map(([f]) => f), "get_concern_messages", "post_concern_message", "create_intervention", "update_intervention", "create_referral", "update_referral", "create_coordination", "update_coordination", "create_follow_up", "update_follow_up", "complete_follow_up", "close_concern"])]) {
+  const r = (await db.query(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) as a, bool_and(has_function_privilege('authenticated', p.oid, 'execute')) as b from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn])).rows[0];
+  expect(`only signed-in users may call ${fn}`, r, { a: false, b: true });
+}
+expect("case helpers are not callable", await as("counselor", `select public._closure_checklist(${cid})`), "ERROR: permission denied for function _closure_checklist");
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
