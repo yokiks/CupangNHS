@@ -712,5 +712,43 @@ for (const fn of [...new Set([...COUNSELOR_CALLS.map(([f]) => f), "get_concern_m
 }
 expect("case helpers are not callable", await as("counselor", `select public._closure_checklist(${cid})`), "ERROR: permission denied for function _closure_checklist");
 
+// ---------------------------------------------------------------------------
+// Slice 5: notifications (list, unread count, mark read) and Realtime
+// ---------------------------------------------------------------------------
+const myNotes = (who) => rpc(who, "get_my_notifications");
+const unreadOf = async (user) => Number((await db.query(`select count(*) as c from public.notifications where user_id = '${user}' and not read_flag`)).rows[0].c);
+await db.exec(`
+  insert into public.notifications (user_id, concern_id, message, type) values ('${U.pending}', ${c1}, 'Pending user note', 'info');
+  insert into public.notifications (user_id, concern_id, urgent_alert_id, message) select '${U.counselor}', concern_id, id, 'Urgent: check now' from public.urgent_alerts order by id limit 1;
+`);
+const counselorList = await myNotes("counselor");
+expect("notification list has the Express shape", Object.keys(counselorList.notifications[0]).sort(), ["concernId", "createdAt", "id", "message", "read", "type", "urgent", "urgentAlertId"]);
+expect("unread count matches the table", counselorList.unreadCount, await unreadOf(U.counselor));
+expect("list is newest first", counselorList.notifications.map((x) => x.id), [...counselorList.notifications.map((x) => x.id)].sort((a, b) => b - a));
+expect("list holds at most 50", counselorList.notifications.length, Math.min(50, await notifCount(U.counselor)));
+expect("list holds only own notifications", n((await db.query(`select id from public.notifications where user_id <> '${U.counselor}' and id = any($1::bigint[])`, [counselorList.notifications.map((x) => x.id)])).rows), 0);
+const urgentNote = counselorList.notifications.find((x) => x.message === "Urgent: check now");
+expect("urgent notification is flagged", [urgentNote.urgent, typeof urgentNote.urgentAlertId, urgentNote.read], [true, "number", false]);
+expect("plain notification is not urgent", counselorList.notifications.find((x) => !x.urgentAlertId)?.urgent, false);
+expect("pending user gets an empty list", await myNotes("pending"), { unreadCount: 0, notifications: [] });
+
+const otherNote = one(await db.query(`select id from public.notifications where user_id = '${U.reg}' and not read_flag order by id limit 1`).then((r) => r.rows));
+expect("marking someone else's notification changes nothing", [await rpc("counselor", "mark_notification_read", { id: otherNote }), (await db.query(`select read_flag from public.notifications where id = ${otherNote}`)).rows[0].read_flag],
+  [{ message: "Notification marked as read." }, false]);
+const unreadBefore = await unreadOf(U.counselor);
+expect("one notification marked read", [await rpc("counselor", "mark_notification_read", { id: urgentNote.id }), await unreadOf(U.counselor)], [{ message: "Notification marked as read." }, unreadBefore - 1]);
+expect("marked notification lists as read", (await myNotes("counselor")).notifications.find((x) => x.id === urgentNote.id).read, true);
+const regUnread = await unreadOf(U.reg);
+expect("all own notifications marked read", [await rpc("counselor", "mark_all_notifications_read"), (await myNotes("counselor")).unreadCount], [{ message: "All notifications marked as read." }, 0]);
+expect("mark all leaves other users alone", await unreadOf(U.reg), regUnread);
+expect("student cannot add notifications", await as("reg", `insert into public.notifications (user_id, message) values (auth.uid(), 'x')`), "ERROR: permission denied for table notifications");
+expect("student cannot reword a notification", await as("reg", `update public.notifications set message = 'x' where user_id = auth.uid()`), "ERROR: permission denied for table notifications");
+expect("direct update cannot reach another user's row", n(await as("reg", `update public.notifications set read_flag = true where id = ${urgentNote.id} returning id`)), 0);
+for (const fn of ["get_my_notifications", "mark_notification_read", "mark_all_notifications_read"]) {
+  const r = (await db.query(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) as a, bool_and(has_function_privilege('authenticated', p.oid, 'execute')) as b from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn])).rows[0];
+  expect(`only signed-in users may call ${fn}`, r, { a: false, b: true });
+}
+expect("Realtime publishes notifications, messages and concerns", (await db.query(`select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`)).rows.map((r) => r.tablename), ["concern_messages", "concerns", "notifications"]);
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

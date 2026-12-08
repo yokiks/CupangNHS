@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
@@ -6,11 +6,11 @@ import Spinner from '../Spinner'
 import ConcernFilters from './ConcernFilters'
 import ConcernCard from './ConcernCard'
 import Pagination from '../Pagination'
-import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
 import FollowUpQueue from './FollowUpQueue'
 import { displayStage, isFinalStage } from '../../utils/caseStages'
 import { listMyConcerns } from '../../lib/concerns'
 import { errorMessage } from '../../lib/supabase'
+import { onConcernActivity } from '../../lib/notifications'
 import { archiveConcern, getFlaggedStudents, listCaseQueue, listSchoolYears, unarchiveConcern, updateConcernStatus } from '../../lib/caseWork'
 
 const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 'follow_up', 'closure_review', 'closed', 'withdrawn']
@@ -33,7 +33,6 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   const [updatingId, setUpdatingId] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [restoringId, setRestoringId] = useState(null)
-  const eventSourceRef = useRef(null)
 
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -102,29 +101,17 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }, [isCounselor, activitySchoolYearId, refreshKey, concerns])
 
   useEffect(() => {
-    const unsubscribe = subscribeToAuthenticatedEvents({
-      handlers: {
-        'concern:statusUpdate': (data) => {
-        setConcerns(prev => prev.map(c =>
-          c.id === data.concernId ? { ...c, status: data.newStatus, updatedAt: data.updatedAt } : c
-        ))
-        },
-        'concern:new': () => fetchConcerns(),
-        'concern:message': () => fetchConcerns(),
-        'urgent-alert:acknowledged': () => fetchConcerns(),
-        'concern:deleted': (data) => {
-          setConcerns(prev => prev.filter(c => c.id !== data.concernId))
-        },
-        'concern:archived': (data) => {
-          setConcerns(prev => prev.filter(c => c.id !== data.concernId))
-        },
-      },
+    // Supabase Realtime. One action can write several rows (the concern, its
+    // history, a notification), so changes close together reload the list once.
+    let timer = null
+    const unsubscribe = onConcernActivity(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => fetchConcerns(), 400)
     })
-    eventSourceRef.current = unsubscribe
 
     return () => {
+      window.clearTimeout(timer)
       unsubscribe()
-      eventSourceRef.current = null
     }
   }, [fetchConcerns])
 

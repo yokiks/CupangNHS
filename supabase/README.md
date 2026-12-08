@@ -13,6 +13,8 @@ as the working fallback until this version is finished.
 | `migrations/20261208000500_account_lifecycle.sql` | Sign-up checks, registration review, revalidation, login lookups |
 | `migrations/20261208000600_account_review_audit.sql` | Audit rows for the account review functions |
 | `migrations/20261208000700_student_concerns.sql` | Students submit, list and open their concerns; attachments, withdrawal requests, follow-up answers |
+| `migrations/20261208000800_counselor_workflow.sql` | The guidance counselor's case work: queue, assessment, assignments, follow-ups, messages, closure, archive |
+| `migrations/20261208000900_notifications.sql` | Notification list and mark-read functions; publishes `concerns` to Realtime |
 | `functions/sign-in/` | Edge Function: log in with username or LRN |
 | `tests/rls-check.mjs` | Access-rule tests on an in-memory Postgres. Run `npm run test:db`; no Docker needed |
 
@@ -130,7 +132,8 @@ Done by whoever holds the school-owned Supabase account:
    attachments in Storage~~ (done; see "Slice 3 notes" below)
 4. ~~Counselor workflow functions: assign, assess, follow up, messages~~ (done;
    see "Slice 4 notes" below)
-5. Realtime notifications in the React app, replacing SSE.
+5. ~~Realtime notifications in the React app, replacing SSE~~ (done; see
+   "Slice 5 notes" below)
 6. Gmail SMTP for Auth emails, and an Edge Function for parent and counselor alerts.
 7. Everything else: governance, procedures, school years, reports, demo data.
 
@@ -319,7 +322,7 @@ changed only where they call the API. The calls live in `src/lib/caseWork.js`.
 Still on Express:
 - the parent email, `POST /:id/notify-parent` (slice 6 Edge Function)
 - the governance pages, checkpoints and the `case_print` client event (slice 7)
-- `NotificationFab` and the live pushes (slice 5)
+- `NotificationFab` and the live pushes (moved in slice 5)
 
 ### Audit rows
 
@@ -392,3 +395,67 @@ through slice 3's `open_concern_attachment()`.
 - That PostgREST passes the named parameters in `src/lib/caseWork.js` as
   intended, including `null` for blank optional values
 - The overall report and printed case report opened from real data
+
+## Slice 5 notes
+
+Setup: apply `20261208000900_notifications.sql` with the others. Realtime is
+on by default in a new project. The migrations add the tables to the
+`supabase_realtime` publication, so nothing needs switching on in the
+dashboard.
+
+### What moved
+
+| Express | Supabase |
+|---|---|
+| `GET /api/notifications` and `GET /api/notifications/unread/count` | `get_my_notifications()`, one call returning `{ notifications, unreadCount }` |
+| `PATCH /api/notifications/:id/read` | `mark_notification_read()` |
+| `PATCH /api/notifications/read-all` | `mark_all_notifications_read()` |
+| SSE `notification:new` | Realtime insert on `notifications` for the signed-in user |
+| SSE `concern:message` | Realtime insert on `concern_messages` |
+| SSE `concern:new`, `concern:statusUpdate`, `concern:archived` | Realtime insert or update on `concerns` |
+
+The list is the 50 newest, newest first, in the Express shape (`id`,
+`concernId`, `urgentAlertId`, `urgent`, `message`, `type`, `read`,
+`createdAt`). As in Express, marking an id that isn't yours changes nothing
+and still reports success.
+
+The calls live in `src/lib/notifications.js`. `NotificationFab`,
+`ConcernList` and `MessageThread` use them. The SSE client
+(`src/utils/secureFiles.js`) is gone; nothing else used it.
+
+Realtime sends a change only to users whose select policies allow the row.
+Students never receive internal notes, other students' concerns or other
+people's notifications. The app doesn't subscribe to deletes, because
+Realtime doesn't check row-level security for them.
+
+### Changes from the Express version
+
+- When something arrives, the notification panel reloads from the database.
+  Express added the pushed text straight into the list. The 30-second
+  background refresh is kept as a fallback.
+- The concern list reloads on any change it hears about, batched over 0.4
+  seconds. Express patched a changed status into the list in place, and
+  removed deleted or archived concerns without a reload.
+- Counselors now get live updates on their own actions too. Express sent
+  status changes to every counselor tab, the one that made them included,
+  so this matches for status. It is new for messages and notifications.
+- Urgent-alert acknowledgements don't arrive live. They change only
+  `urgent_alerts`, which isn't published. Another counselor sees the change
+  on their next reload. Express pushed `urgent-alert:acknowledged`. With one
+  counselor this changes nothing; publish `urgent_alerts` if more are added.
+- `concern:deleted` has no equivalent; no Supabase function deletes concerns.
+- Users who may not use the system (pending, rejected, graduated) get an
+  empty list from `get_my_notifications()`, as the "read own notifications"
+  policy already gave.
+
+### Not checked without a real project
+
+- Live delivery itself. There is no Realtime server here, so subscriptions,
+  their filters (`user_id=eq.…`, `concern_id=eq.…`), and the RLS check on
+  delivered rows were never run. `npm run test:db` checks the functions, the
+  table rules and that the publication lists `concern_messages`, `concerns`
+  and `notifications`.
+- That supabase-js passes the refreshed login token to Realtime after the
+  token renews. It does so by default.
+- Free-plan Realtime limits (about 200 concurrent connections; each open
+  browser tab is one connection, with up to three channels).

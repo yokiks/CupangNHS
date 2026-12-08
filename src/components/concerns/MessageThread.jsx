@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../../context/ToastContext'
-import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
 import { errorMessage } from '../../lib/supabase'
 import { checkConcernFiles, openConcernAttachment } from '../../lib/concerns'
 import { getConcernMessages, postConcernMessage } from '../../lib/caseWork'
+import { onConcernMessages } from '../../lib/notifications'
 
 const ACCEPTED_FILES = '.jpg,.jpeg,.png,.pdf,.doc,.docx'
 const MAX_FILES = 5
@@ -42,9 +42,8 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
   useEffect(() => {
     setLoading(true)
     load()
-    return subscribeToAuthenticatedEvents({
-      handlers: { 'concern:message': data => { if (Number(data.concernId) === Number(concernId)) load() } },
-    })
+    // Supabase Realtime; students only receive messages they may read.
+    return onConcernMessages(concernId, () => load())
   }, [concernId, load])
 
   useEffect(() => { listEndRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [messages.length])
