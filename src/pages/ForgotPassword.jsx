@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
+import { supabase } from '../lib/supabase';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import PageBackground from '../components/PageBackground';
@@ -20,18 +20,22 @@ export function validateForgotPasswordEmail(email) {
 }
 
 /**
- * POST /api/auth/forgot-password — backend sends Gmail with reset link when OAuth is configured.
- * @returns {Promise<{ message: string; resetUrl?: string; token?: string }>}
+ * Asks Supabase Auth to email a reset link. Like the Express endpoint, the
+ * answer is the same whether or not an account uses this email.
+ * @returns {Promise<{ message: string }>}
  */
 export async function requestPasswordReset(email) {
-  const trimmed = email.trim();
-  const res = await axios.post('/api/auth/forgot-password', { email: trimmed });
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  // Rate limits are the only error worth showing; anything else would hint
+  // at whether the account exists.
+  if (error && error.status === 429) {
+    throw new Error('Too many password-reset requests. Please wait and try again.');
+  }
   return {
     message:
-      res.data?.message ||
       'If an account exists with that email, a password reset link has been sent. Please check your email inbox and spam folder.',
-    resetUrl: res.data?.resetUrl,
-    token: res.data?.token,
   };
 }
 
@@ -40,13 +44,11 @@ const ForgotPassword = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [devResetLink, setDevResetLink] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
-    setDevResetLink('');
 
     const validation = validateForgotPasswordEmail(email);
     if (!validation.ok) {
@@ -58,11 +60,8 @@ const ForgotPassword = () => {
     try {
       const result = await requestPasswordReset(email);
       setMessage(result.message);
-      if (result.resetUrl) {
-        setDevResetLink(result.resetUrl);
-      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to send reset link. Please try again.');
+      setError(err.message || 'Failed to send reset link. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -111,14 +110,6 @@ const ForgotPassword = () => {
                 </div>
               )}
 
-              {devResetLink && (
-                <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                  <p className="text-xs font-semibold text-amber-900 mb-1">Development: open reset link</p>
-                  <a href={devResetLink} className="text-sm text-amber-800 break-all underline">
-                    {devResetLink}
-                  </a>
-                </div>
-              )}
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="group">

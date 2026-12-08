@@ -290,21 +290,20 @@ const Register = () => {
       return;
     }
 
-    const formPayload = new FormData();
-    formPayload.append('role', 'student');
-    formPayload.append('firstName', firstName);
-    formPayload.append('lastName', lastName);
-    formPayload.append('username', formData.username.trim());
-    formPayload.append('password', formData.password);
-    formPayload.append('lrn', formData.lrn.trim());
-    formPayload.append('studentEmail', formData.studentEmail.trim().toLowerCase());
-    formPayload.append('parentName', parentName);
-    formPayload.append('parentEmail', formData.parentEmail.trim().toLowerCase());
-    formPayload.append('parentContact', formData.parentContact.trim());
-    formPayload.append('gradeLevel', `Grade ${formData.gradeLevel} - ${section}`);
-    formPayload.append('schoolIdProof', formData.schoolIdProof);
-
-    const result = await register(formPayload);
+    const result = await register({
+      firstName,
+      lastName,
+      username: formData.username.trim(),
+      password: formData.password,
+      lrn: formData.lrn.trim(),
+      email: formData.studentEmail.trim().toLowerCase(),
+      parentName,
+      parentEmail: formData.parentEmail.trim().toLowerCase(),
+      parentContact: formData.parentContact.trim(),
+      gradeLevel: formData.gradeLevel,
+      section,
+      schoolIdProof: formData.schoolIdProof,
+    });
 
     if (result.success) {
       showToast(result.message || 'Registration submitted and pending approval.', 'success');

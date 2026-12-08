@@ -15,6 +15,8 @@ import RevalidationReview from '../components/registrations/RevalidationReview'
 import StudentAccountManager from '../components/registrations/StudentAccountManager'
 import { openPrintableReport, openOverallReport } from '../components/concerns/ConcernReport'
 import axios from 'axios'
+import { supabase, errorMessage } from '../lib/supabase'
+import { uploadToOwnFolder } from '../lib/storage'
 import SpecializedOperationsDashboard from '../components/concerns/SpecializedOperationsDashboard'
 
 const STATUS_LABELS = {
@@ -45,7 +47,7 @@ const StudentInfoItem = ({ icon: Icon, label, value }) => (
 )
 
 const Dashboard = () => {
-  const { user, updateUser } = useAuth()
+  const { user, refreshUser } = useAuth()
   const { showToast } = useToast()
   const openDialog = useFormDialog()
   const [showForm, setShowForm] = useState(false)
@@ -70,19 +72,8 @@ const Dashboard = () => {
   useEffect(() => {
     if (user?.role !== 'student') return
 
-    let isMounted = true
-    axios.get('/api/auth/me')
-      .then((res) => {
-        if (isMounted && res.data?.user) {
-          updateUser(res.data.user)
-        }
-      })
-      .catch(() => {})
-
-    return () => {
-      isMounted = false
-    }
-  }, [user?.role])
+    refreshUser().catch(() => {})
+  }, [user?.role, refreshUser])
 
   const triggerRefresh = useCallback(() => {
     setRefreshKey(k => k + 1)
@@ -190,15 +181,28 @@ const Dashboard = () => {
         throw new Error('Unable to crop profile photo.')
       }
 
-      const formData = new FormData()
-      formData.append('profilePhoto', blob, 'profile-photo.jpg')
-      const res = await axios.patch('/api/auth/me/profile-photo', formData)
-      updateUser(res.data.user)
+      // The crop above already makes a 512px JPEG, well under the size target.
+      const photo = await uploadToOwnFolder({
+        bucket: 'profile-photos', userId: user.id, prefix: 'profile',
+        blob, type: 'image/jpeg', name: 'profile-photo.jpg',
+      })
+      const { error: updateError } = await supabase.from('profiles').update({
+        profile_photo_original_name: photo.originalName,
+        profile_photo_stored_name: photo.path,
+        profile_photo_mime: photo.mime,
+        profile_photo_size: photo.size,
+      }).eq('id', user.id)
+      if (updateError) throw updateError
+      // Like Express, the previous photo file is deleted.
+      if (user.profilePhotoPath && user.profilePhotoPath !== photo.path) {
+        await supabase.storage.from('profile-photos').remove([user.profilePhotoPath])
+      }
+      await refreshUser()
       URL.revokeObjectURL(cropImageUrl)
       setCropImageUrl('')
       showToast('Profile photo updated.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to upload profile photo.', 'error')
+      showToast(errorMessage(error, 'Unable to upload profile photo.'), 'error')
     } finally {
       setUploadingPhoto(false)
     }
@@ -220,12 +224,21 @@ const Dashboard = () => {
 
     setRemovingPhoto(true)
     try {
-      const res = await axios.delete('/api/auth/me/profile-photo')
-      updateUser(res.data.user)
+      const { error: updateError } = await supabase.from('profiles').update({
+        profile_photo_original_name: null,
+        profile_photo_stored_name: null,
+        profile_photo_mime: null,
+        profile_photo_size: null,
+      }).eq('id', user.id)
+      if (updateError) throw updateError
+      if (user.profilePhotoPath) {
+        await supabase.storage.from('profile-photos').remove([user.profilePhotoPath])
+      }
+      await refreshUser()
       setShowPhotoModal(false)
       showToast('Profile photo removed.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to remove profile photo.', 'error')
+      showToast(errorMessage(error, 'Unable to remove profile photo.'), 'error')
     } finally {
       setRemovingPhoto(false)
     }

@@ -16,6 +16,7 @@
     "test:db": "node supabase/tests/rls-check.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "axios": "^1.20.0",
     "lucide-react": "^0.555.0",
     "react": "^18.2.0",

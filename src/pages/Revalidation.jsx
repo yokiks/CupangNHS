@@ -5,7 +5,8 @@ import { useToast } from '../context/ToastContext'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import PageBackground from '../components/PageBackground'
-import axios from 'axios'
+import { rpc, errorMessage } from '../lib/supabase'
+import { uploadSchoolIdProof } from '../lib/storage'
 
 const MAX_PROOF_SIZE = 10 * 1024 * 1024
 const ALLOWED_PROOF_TYPES = ['image/jpeg', 'image/png', 'application/pdf']
@@ -37,16 +38,15 @@ const Revalidation = () => {
     let isMounted = true
     setSummaryLoading(true)
     setSummaryError('')
-    axios
-      .get('/api/revalidation-requests/summary')
-      .then((res) => {
+    rpc('get_revalidation_summary')
+      .then((data) => {
         if (!isMounted) return
-        setSummary(res.data)
-        setGradeLevel(res.data.expectedNextGrade || res.data.minSelectableGrade || '')
+        setSummary(data)
+        setGradeLevel(data.expectedNextGrade || data.minSelectableGrade || '')
       })
       .catch((error) => {
         if (!isMounted) return
-        const message = error.response?.data?.message || 'Unable to load your enrollment summary.'
+        const message = errorMessage(error, 'Unable to load your enrollment summary.')
         setSummaryError(message)
         showToast(message, 'error')
       })
@@ -101,16 +101,20 @@ const Revalidation = () => {
 
     setSubmitting(true)
     try {
-      const formData = new FormData()
-      formData.append('gradeLevel', gradeLevel)
-      formData.append('section', section.trim())
-      formData.append('schoolIdProof', file)
-      const res = await axios.post('/api/revalidation-requests', formData)
-      setSubmittedRequest(res.data.request || null)
+      const proof = await uploadSchoolIdProof(user.id, file)
+      const result = await rpc('submit_revalidation', {
+        p_grade_level: gradeLevel,
+        p_section: section.trim(),
+        p_path: proof.path,
+        p_original_name: proof.originalName,
+        p_mime: proof.mime,
+        p_size: proof.size,
+      })
+      setSubmittedRequest(result.request || null)
       setFile(null)
-      showToast(res.data.message || 'Your revalidation request was submitted. Please wait for approval.', 'success')
+      showToast(result.message || 'Your revalidation request was submitted. Please wait for approval.', 'success')
     } catch (error) {
-      showToast(error.response?.data?.message || error.message || 'Unable to submit revalidation documents.', 'error')
+      showToast(errorMessage(error, 'Unable to submit revalidation documents.'), 'error')
     } finally {
       setSubmitting(false)
     }

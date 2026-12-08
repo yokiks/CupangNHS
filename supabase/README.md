@@ -10,6 +10,8 @@ as the working fallback until this version is finished.
 | `migrations/20261208000200_reference_data.sql` | Categories, policies, permissions and checkpoint lists, generated from `server/migrations/026` and `035` |
 | `migrations/20261208000300_auth_and_rls.sql` | Profile creation on sign-up, access helpers, row-level security, Realtime |
 | `migrations/20261208000400_storage.sql` | Private upload buckets and their access rules |
+| `migrations/20261208000500_account_lifecycle.sql` | Sign-up checks, registration review, revalidation, login lookups |
+| `functions/sign-in/` | Edge Function: log in with username or LRN |
 | `tests/rls-check.mjs` | Access-rule tests on an in-memory Postgres. Run `npm run test:db`; no Docker needed |
 
 ## How access works
@@ -28,8 +30,32 @@ as the working fallback until this version is finished.
   - roles with `case.view_all`
   - currently assigned staff
   - anyone with an unexpired, unrevoked `case_access` grant
-- **Writes that touch several tables** go through Postgres functions that are
-  still to be written (slices 2–4). For now, direct inserts are blocked on:
+- **Login** goes through the `sign-in` Edge Function. Students type a username
+  or LRN; the function looks up the email with the service role, signs in, and
+  answers with the same messages as the Express `loginUser` (pending, rejected,
+  graduated, and so on). Only then does the app get a session. It also keeps
+  the Express limit of 10 attempts per username/LRN per 15 minutes.
+- **Registration** happens in the browser, in this order:
+  1. `registration_conflict()` checks that the username, LRN and email are free.
+  2. `supabase.auth.signUp()` creates the user; the trigger checks the fields
+     and creates the pending profile.
+  3. The school ID is shrunk (images, to about 300 KB) and uploaded to
+     `school-id-proofs/<uid>/`, then `record_school_id_proof()` stores it.
+  4. `upsert_my_student_record()` saves the grade and section to the roster.
+
+  The new account then signs out. If step 3 or 4 fails, sending the same form
+  again picks up from step 3.
+- **Account review** uses these functions. Each one checks that the caller is a
+  guidance counselor or has `staff.manage`:
+  - `approve_registration()` and `reject_registration()`
+  - `set_student_account_status()`
+  - `allow_revalidation_submission()` and `mark_student_graduated()`
+  - `approve_revalidation()` and `reject_revalidation()`
+
+  Students use `get_revalidation_summary()` and `submit_revalidation()`.
+- **Writes that touch several tables** go through Postgres functions. Those for
+  concerns and case work are still to be written (slices 3–4). For now, direct
+  inserts are blocked on:
   - `concerns`, `concern_messages` and `concern_attachments`
   - `revalidation_requests` and `notifications`
   - role and status changes on `profiles`
@@ -54,12 +80,36 @@ Done by whoever holds the school-owned Supabase account:
 
    Students upload their school ID right after signing up, which needs a session.
    Counselor approval is what actually lets them in.
-4. Under **Authentication → URL Configuration**, add `http://localhost:5173` and,
+4. Under **Authentication → URL Configuration**, add `http://localhost:3000` (the Vite dev server) and,
    later, the Cloudflare Pages URL.
-5. Apply the four files in `migrations/` in order. Either the developer applies
+5. Apply the files in `migrations/` in filename order. Either the developer applies
    them through Claude's Supabase connection once the project is visible there,
    or paste each into **SQL Editor** and run it.
-6. Create the first guidance counselor:
+6. Deploy the `sign-in` Edge Function with the Supabase CLI. Run it from the
+   repository root, logged in as a project member:
+   ```
+   npx supabase login
+   npx supabase functions deploy sign-in --project-ref <project ref> --no-verify-jwt
+   ```
+   `--no-verify-jwt` is needed because people call it before they have a
+   session. It needs no secrets of its own: Supabase gives every function
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+   Optionally, once the site has its address, limit which sites may call it:
+   ```
+   npx supabase secrets set ALLOWED_ORIGIN=https://<pages address> --project-ref <project ref>
+   ```
+7. Under **Authentication → Email Templates → Reset Password**, keep the
+   default link. The app's `/reset-password` page reads it. Under
+   **URL Configuration**, the site URL must be the app's address, and
+   `/reset-password` on each allowed address must be accepted. A wildcard such
+   as `http://localhost:3000/**` covers it.
+8. In the frontend `.env` (see `.env.example` in the repository root), set
+   `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from **Project Settings → API**.
+9. Add an active school year. Registrations can't be approved without one:
+   ```sql
+   insert into public.school_years (label, status) values ('2026-2027', 'active');
+   ```
+10. Create the first guidance counselor:
    - Add the user under **Authentication → Users → Add user**.
    - Then run this in the SQL Editor:
      ```sql
@@ -72,9 +122,8 @@ Done by whoever holds the school-owned Supabase account:
 ## Still to build (in order)
 
 1. ~~Schema, access rules, buckets~~ (done)
-2. Sign-up and login. Login by username or LRN goes through an Edge Function
-   that looks up the email server-side. Also: approval and revalidation
-   functions, and the school ID upload.
+2. ~~Sign-up and login, account review, revalidation, profile photos~~ (done; see
+   "Slice 2 notes" below)
 3. `submit_concern()`, so students can create and view concerns, with
    attachments in Storage.
 4. Counselor workflow functions: assign, assess, follow up, messages.
@@ -84,3 +133,37 @@ Done by whoever holds the school-owned Supabase account:
 
 Then come the free-plan safeguards: a keep-alive ping, a nightly `pg_dump`
 through GitHub Actions, and shrinking images before upload.
+
+## Slice 2 notes
+
+What moved to Supabase:
+- the login, registration, forgot-password and reset-password pages
+- the revalidation page
+- profile photos on the dashboard
+- the counselor's registration, revalidation and student-account panels
+- the "allow revalidation" and "mark graduated" buttons on a student's page
+
+Every other page still calls the Express API. Those calls no longer carry a
+login token, so they fail until their slice is done.
+
+Changes from the Express version:
+- Rejecting a registration now needs a reason. Rejecting a revalidation still
+  doesn't.
+- Forgot-password no longer shows the development reset link. Supabase sends
+  the email; its built-in sender has a low hourly limit until Gmail SMTP is set
+  up (slice 6).
+- Uploaded images are shrunk in the browser before upload, so the stored file
+  is a JPEG of about 300 KB rather than the original.
+- The registration form checks whether the username, LRN and email are free
+  before signing up. Express answered the same question during registration,
+  so this reveals nothing new.
+- Express had no staff-account creation, so there is no `create-staff`
+  function yet. Staff accounts are still made by hand (step 10 above, with the
+  role set to the staff role).
+
+Not checked without a real project:
+- the `sign-in` Edge Function (it was not run or type-checked; no Deno here)
+- sign-up, sessions and password-reset emails in Supabase Auth
+- Storage uploads, signed links, and the bucket size and type limits
+
+`npm run test:db` checks the database functions and access rules only.

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { rpc, errorMessage } from '../lib/supabase'
 import StudentConcernDetail from '../components/concerns/StudentConcernDetail'
 import EnrollmentValidationHistory from '../components/registrations/EnrollmentValidationHistory'
 import { useToast } from '../context/ToastContext'
@@ -61,11 +62,11 @@ const StudentProfile = () => {
 
     setActionLoading('allow-revalidation')
     try {
-      await axios.patch(`/api/revalidation-requests/students/${id}/allow-submission`)
+      await rpc('allow_revalidation_submission', { p_student_id: id })
       showToast('Student can now proceed with enrollment revalidation.', 'success')
       fetchProfile()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to enable revalidation submission.', 'error')
+      showToast(errorMessage(error, 'Unable to enable revalidation submission.'), 'error')
     } finally {
       setActionLoading(null)
     }
@@ -77,11 +78,11 @@ const StudentProfile = () => {
 
     setActionLoading('mark-graduated')
     try {
-      await axios.patch(`/api/revalidation-requests/students/${id}/mark-graduated`)
+      await rpc('mark_student_graduated', { p_student_id: id })
       showToast('Student account marked as graduated.', 'success')
       fetchProfile()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to mark student as graduated.', 'error')
+      showToast(errorMessage(error, 'Unable to mark student as graduated.'), 'error')
     } finally {
       setActionLoading(null)
     }
