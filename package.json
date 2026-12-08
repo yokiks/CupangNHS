@@ -13,7 +13,8 @@
     "test:e2e": "npx playwright test",
     "uat:pdf": "node scripts/build-uat-pdf.mjs",
     "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build",
-    "test:db": "node supabase/tests/rls-check.mjs"
+    "test:db": "node supabase/tests/rls-check.mjs",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -34,6 +35,7 @@
     "concurrently": "^8.2.2",
     "postcss": "^8.4.32",
     "tailwindcss": "^3.3.6",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
