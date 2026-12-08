@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import axios from 'axios'
+import {
+  listSchoolYears,
+  createSchoolYear,
+  activateSchoolYear,
+  archiveSchoolYear,
+  getSchoolYearReport,
+} from '../../lib/schoolYears'
+import { errorMessage } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 
 const STATUS_STYLES = {
@@ -175,12 +182,9 @@ const SchoolYearManager = () => {
   const fetchSchoolYears = async () => {
     setLoading(true)
     try {
-      const [listRes, activeRes] = await Promise.all([
-        axios.get('/api/school-years'),
-        axios.get('/api/school-years/active'),
-      ])
-      setSchoolYears(listRes.data)
-      setActiveSchoolYear(activeRes.data.schoolYear)
+      const { schoolYears: years, activeSchoolYear: active } = await listSchoolYears()
+      setSchoolYears(years)
+      setActiveSchoolYear(active)
     } catch (error) {
       showToast('Unable to load school years. Please try again.', 'error')
     } finally {
@@ -210,15 +214,15 @@ const SchoolYearManager = () => {
     const label = `${startYear}-${endYear}`
     setCreating(true)
     try {
-      const createRes = await axios.post('/api/school-years', { label })
-      const createdYear = createRes.data.schoolYear
-      const activateRes = await axios.patch(`/api/school-years/${createdYear.id}/activate`)
-      showToast(formatActivationMessage(activateRes.data, 'School year created and activated.'), 'success')
+      const { schoolYear: createdYear } = await createSchoolYear(label)
+      const activated = await activateSchoolYear(createdYear.id)
+      showToast(formatActivationMessage(activated, 'School year created and activated.'), 'success')
       setStartYear('')
       setEndYear('')
       fetchSchoolYears()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to create school year.', 'error')
+      showToast(errorMessage(error, 'Unable to create school year.'), 'error')
+      fetchSchoolYears()
     } finally {
       setCreating(false)
     }
@@ -227,11 +231,10 @@ const SchoolYearManager = () => {
   const handleActivate = async (id) => {
     setActionLoadingId(id)
     try {
-      const activateRes = await axios.patch(`/api/school-years/${id}/activate`)
-      showToast(formatActivationMessage(activateRes.data), 'success')
+      showToast(formatActivationMessage(await activateSchoolYear(id)), 'success')
       fetchSchoolYears()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to activate school year.', 'error')
+      showToast(errorMessage(error, 'Unable to activate school year.'), 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -240,11 +243,11 @@ const SchoolYearManager = () => {
   const handleArchive = async (id) => {
     setActionLoadingId(id)
     try {
-      await axios.patch(`/api/school-years/${id}/archive`)
+      await archiveSchoolYear(id)
       showToast('School year archived.', 'success')
       fetchSchoolYears()
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to archive school year.', 'error')
+      showToast(errorMessage(error, 'Unable to archive school year.'), 'error')
     } finally {
       setActionLoadingId(null)
     }
@@ -253,12 +256,11 @@ const SchoolYearManager = () => {
   const handleViewReport = async (id) => {
     setReportLoadingId(id)
     try {
-      const res = await axios.get(`/api/school-years/${id}/report`)
-      if (!openSchoolYearReport(res.data)) {
+      if (!openSchoolYearReport(await getSchoolYearReport(id))) {
         showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
       }
     } catch (error) {
-      showToast(error.response?.data?.message || 'Unable to generate school year report.', 'error')
+      showToast(errorMessage(error, 'Unable to generate school year report.'), 'error')
     } finally {
       setReportLoadingId(null)
     }

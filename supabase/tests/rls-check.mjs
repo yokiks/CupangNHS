@@ -847,5 +847,76 @@ for (const fn of ["counselor_alert_context", "record_counselor_alert", "finish_p
 expect("only signed-in users may call start_parent_notice", [(await execBy("start_parent_notice")).anon, (await execBy("start_parent_notice")).authed], [false, true]);
 expect("nobody calls the alert trigger function", await execBy("_queue_counselor_alert"), { anon: false, authed: false, service: false });
 
+// ---------------------------------------------------------------------------
+// Slice 7a: school years
+// ---------------------------------------------------------------------------
+const yearId = async (label) => one(await db.query(`select id from public.school_years where label = '${label}'`).then((r) => r.rows));
+expect("students cannot create a school year", await rpc("other", "create_school_year", { label: "2027-2028" }), NOT_ALLOWED);
+expect("school year label is required", await rpc("counselor", "create_school_year", { label: "" }), "ERROR: School year label is required.");
+expect("school year label format", await rpc("counselor", "create_school_year", { label: "2027" }), "ERROR: School year must be in YYYY-YYYY format (e.g. 2026-2027).");
+expect("school year spans one year", await rpc("counselor", "create_school_year", { label: "2027-2029" }), "ERROR: The ending year must be exactly one year after the starting year.");
+expect("school year must be new", await rpc("counselor", "create_school_year", { label: " 2026-2027 " }), "ERROR: This school year already exists.");
+const createdYear = await rpc("counselor", "create_school_year", { label: " 2027-2028 " });
+expect("school year created archived", [createdYear?.message, createdYear?.schoolYear?.label, createdYear?.schoolYear?.status, Object.keys(createdYear?.schoolYear ?? {}).sort()],
+  ["School year created.", "2027-2028", "archived", ["createdAt", "id", "label", "status", "updatedAt"]]);
+expect("school year creation audited", await newestAudit("school_year_created"), { actor: U.counselor, type: "school_year", id: String(createdYear?.schoolYear?.id), meta: { label: "2027-2028" } });
+
+const sy2627 = await yearId("2026-2027");
+const report = await rpc("counselor", "get_school_year_report", { id: sy2627 });
+expect("report has the Express shape", Object.keys(report ?? {}).sort(), ["concerns", "dateRange", "generatedAt", "gradeBreakdown", "schoolYear", "sectionBreakdown", "summary", "validations"]);
+expect("report counts the year's concerns", [report?.summary?.concerns?.total, report?.concerns?.length],
+  Array(2).fill(Number((await db.query(`select count(*) as c from public.concerns where school_year_id = ${sy2627} or (school_year_id is null and created_at >= '2026-06-01T00:00:00+08' and created_at < '2027-06-01T00:00:00+08')`)).rows[0].c)));
+expect("report counts validations", report?.summary?.totalValidations, Number((await db.query(`select count(*) as c from public.enrollment_validation_history where school_year_id = ${sy2627} or school_year_label = '2026-2027'`)).rows[0].c));
+expect("report date range", report?.dateRange, { end: "2027-06-01 00:00:00", start: "2026-06-01 00:00:00" });
+expect("students cannot read the report", await rpc("other", "get_school_year_report", { id: sy2627 }), NOT_ALLOWED);
+expect("report for an unknown year", await rpc("counselor", "get_school_year_report", { id: 999999 }), "ERROR: School year not found.");
+
+expect("past years cannot be reactivated", await rpc("counselor", "activate_school_year", { id: await yearId("2025-2026") }),
+  "ERROR: Past or archived school years cannot be reactivated. Create and activate the next school year instead.");
+expect("active year cannot be activated again", await rpc("counselor", "activate_school_year", { id: sy2627 }), "ERROR: This school year is already active.");
+expect("activating an unknown year", await rpc("counselor", "activate_school_year", { id: 999999 }), "ERROR: School year not found.");
+expect("students cannot activate a year", await rpc("other", "activate_school_year", { id: createdYear?.schoolYear?.id }), NOT_ALLOWED);
+
+// Grade 10 on the roster graduates; everyone else in scope must revalidate.
+await db.exec(`
+  update public.profiles set account_status = 'active' where id in ('${U.student}', '${U.other}');
+  insert into public.student_records (lrn, first_name, last_name, grade_level, section) values ('109323000100', 'Ana', 'Cruz', 'Grade 10', 'Rizal')
+    on conflict (lrn) do update set grade_level = 'Grade 10';
+  delete from public.enrollment_validation_history where student_id = '${U.student}';
+`);
+const inScope = Number((await db.query(`select count(*) as c from public.profiles where role = 'student' and account_status in ('active', 'pending_revalidation')`)).rows[0].c);
+const statusBefore = Object.fromEntries((await db.query(`select id, account_status from public.profiles where role = 'student'`)).rows.map((r) => [r.id, r.account_status]));
+const activated = await rpc("counselor", "activate_school_year", { id: createdYear?.schoolYear?.id });
+expect("school year activated", [activated?.message, activated?.schoolYear?.status, activated?.graduatedCount, activated?.revalidationCount],
+  ["School year activated.", "active", 1, inScope - 1]);
+expect("only one active year", (await db.query("select label from public.school_years where status = 'active'")).rows.map((r) => r.label), ["2027-2028"]);
+expect("Grade 10 student graduated", [(await db.query(`select account_status from public.profiles where id = '${U.student}'`)).rows[0].account_status, await lastNote(U.student)],
+  ["graduated", { message: "A new school year (2027-2028) has started. Your account has been marked as graduated.", type: "info" }]);
+expect("other student must revalidate", [(await db.query(`select account_status from public.profiles where id = '${U.other}'`)).rows[0].account_status, await lastNote(U.other)],
+  ["pending_revalidation", { message: "A new school year (2027-2028) has started. Please complete enrollment revalidation.", type: "info" }]);
+expect("students out of scope untouched", (await db.query(`select id, account_status from public.profiles where role = 'student' and account_status not in ('graduated', 'pending_revalidation')`)).rows.every((r) => statusBefore[r.id] === r.account_status), true);
+expect("activation audited with counts", await newestAudit("school_year_activated"),
+  { actor: U.counselor, type: "school_year", id: String(createdYear?.schoolYear?.id), meta: { label: "2027-2028", graduatedCount: 1, revalidationCount: inScope - 1 } });
+expect("the year before cannot come back", await rpc("counselor", "activate_school_year", { id: sy2627 }),
+  "ERROR: Past or archived school years cannot be reactivated. Create and activate the next school year instead.");
+
+const archived = await rpc("counselor", "archive_school_year", { id: createdYear?.schoolYear?.id });
+expect("school year archived", [archived?.message, archived?.schoolYear?.status], ["School year archived.", "archived"]);
+expect("archive audited", (await newestAudit("school_year_archived"))?.id, String(createdYear?.schoolYear?.id));
+expect("archived year cannot be archived again", await rpc("counselor", "archive_school_year", { id: createdYear?.schoolYear?.id }), "ERROR: This school year is already archived.");
+expect("students cannot archive a year", await rpc("other", "archive_school_year", { id: sy2627 }), NOT_ALLOWED);
+expect("students still cannot write school_years directly", await as("other", "update public.school_years set status = 'archived'"), "ERROR: permission denied for table school_years");
+for (const fn of ["create_school_year", "activate_school_year", "archive_school_year", "get_school_year_report"]) {
+  expect(`only signed-in users may call ${fn}`, [(await execBy(fn)).anon, (await execBy(fn)).authed], [false, true]);
+}
+for (const fn of ["_school_year_json", "_start_school_year_revalidation"]) {
+  expect(`${fn} is internal`, await execBy(fn), { anon: false, authed: false, service: false });
+}
+// Put the dev fixtures back for later checks: 2027-2028 active, both students active.
+await db.exec(`
+  update public.school_years set status = 'active' where label = '2027-2028';
+  update public.profiles set account_status = 'active' where id in ('${U.student}', '${U.other}');
+`);
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
