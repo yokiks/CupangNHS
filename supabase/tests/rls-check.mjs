@@ -1053,5 +1053,29 @@ for (const fn of ["get_operational_report", "get_trend_report", "get_student_pro
   expect(`only signed-in users may call ${fn}`, [(await execBy(fn)).anon, (await execBy(fn)).authed], [false, true]);
 }
 
+// ---------------------------------------------------------------------------
+// Slice 7d: demo data (supabase/seed.sql)
+// ---------------------------------------------------------------------------
+const seedSql = readFileSync(fileURLToPath(new URL("../seed.sql", import.meta.url)), "utf8");
+await db.exec("select set_config('request.jwt.claim.sub', '', false)");
+const callsBeforeSeed = (await calls()).length;
+await db.exec(seedSql);
+expect("seed adds the roster without a demo student", (await db.query("select lrn, grade_level, section from public.student_records where lrn like '1093239%' order by lrn")).rows.map((r) => [r.lrn, r.grade_level, r.section]),
+  [["109323900001", "10", "Rizal"], ["109323900002", "9", "Bonifacio"], ["109323900003", "8", "Jacinto"], ["109323900004", "7", "Mabini"], ["109323900005", "10", "Quezon"]]);
+U.demo = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+await signUp(U.demo, "demo@gmail.com", regMeta("demo_student", "109323900002"));
+await db.exec(`update public.profiles set account_status = 'active' where id = '${U.demo}'`);
+await db.exec(seedSql);
+await db.exec(seedSql);
+const demoConcerns = (await db.query(`select title, status, lifecycle_stage as stage, school_year_id is not null as tagged from public.concerns where user_id = '${U.demo}' order by created_at`)).rows;
+expect("seed adds the demo concerns once", demoConcerns.map((c) => [c.title, c.status, c.stage, c.tagged]),
+  [["Classmates leave me out of group work", "in_review", "triage", true], ["Struggling with Math assignments", "pending", "submitted", true]]);
+expect("seeded concerns have intake details and history", [await countOf(`select count(*) as c from public.concern_intake_details i join public.concerns c on c.id = i.concern_id where c.user_id = '${U.demo}'`),
+  await countOf(`select count(*) as c from public.concern_status_history h join public.concerns c on c.id = h.concern_id where c.user_id = '${U.demo}'`)], [2, 3]);
+expect("seeding queues no alert emails", (await calls()).length, callsBeforeSeed);
+const demoList = await rpc("demo", "list_my_concerns");
+expect("demo student sees the seeded concerns", Array.isArray(demoList) ? demoList.map((c) => c.title).sort() : demoList, ["Classmates leave me out of group work", "Struggling with Math assignments"]);
+expect("a seeded concern opens", (await rpc("demo", "get_my_concern_detail", { concern_id: demoList?.[0]?.id }))?.concern?.title ?? "no title", demoList?.[0]?.title);
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
