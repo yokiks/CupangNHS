@@ -160,6 +160,15 @@ Changes from the Express version:
 - Express had no staff-account creation, so there is no `create-staff`
   function yet. Staff accounts are still made by hand (step 10 above, with the
   role set to the staff role).
+- Account review actions are now audited; Express logged none of them. Each
+  successful call writes one `audit_events` row with the reviewer as
+  `actor_id` (`20261208000600_account_review_audit.sql`):
+  `registration_approved`, `registration_rejected`, `student_status_changed`,
+  `revalidation_submission_allowed` and `student_graduated` (entity
+  `student_account`, the student's id), and `revalidation_approved` and
+  `revalidation_rejected` (entity `revalidation_request`, the request id).
+  `safe_metadata` holds only ids, statuses, the school year and `hasReason`;
+  never the reason text or personal details. Refused calls write nothing.
 
 Not checked without a real project:
 - the `sign-in` Edge Function (it was not run or type-checked; no Deno here)

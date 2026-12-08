@@ -111,6 +111,9 @@ const asService = async (sql) => {
   try { return (await db.query(sql)).rows; } catch (e) { return `ERROR: ${e.message}`; } finally { await db.exec("reset role"); }
 };
 const one = (rows) => (Array.isArray(rows) ? Object.values(rows[0] ?? {})[0] : rows);
+// jsonb stores object keys shortest first, so expected metadata is written in that order.
+const audits = async (type) => (await db.query("select actor_id as actor, entity_type as type, entity_id as id, safe_metadata as meta from public.audit_events where event_type = $1 order by id", [type])).rows;
+const auditTotal = async () => Number((await db.query("select count(*) as c from public.audit_events")).rows[0].c);
 const regMeta = (username, lrn, extra = {}) => ({
   first_name: "Rica", last_name: "Dela Cruz", username, lrn,
   parent_name: "Maria Dela Cruz", parent_email: "maria@gmail.com", parent_contact: "09171234567", ...extra,
@@ -154,15 +157,19 @@ expect("adviser (no staff.manage) cannot approve", await as("adviser", `select p
 expect("approval needs an active school year", await as("counselor", `select public.approve_registration('${U.reg}')`), "ERROR: An active school year is required before approving registrations.");
 await db.exec("insert into public.school_years (label, status) values ('2025-2026', 'archived'), ('2026-2027', 'active')");
 expect("approval needs the school ID", await as("counselor", `select public.approve_registration('${U.reg2}')`), "ERROR: Stored school ID proof is required before approval.");
+expect("failed review calls write no audit rows", await auditTotal(), 0);
 expect("counselor approves", one(await as("counselor", `select public.approve_registration('${U.reg}')`)), { message: "Registration approved.", schoolYear: { id: 2, label: "2026-2027" } });
+expect("approval writes one audit row", await audits("registration_approved"), [{ actor: U.counselor, type: "student_account", id: U.reg, meta: { studentId: U.reg, schoolYearId: 2, schoolYearLabel: "2026-2027" } }]);
 expect("approve sets active + school year + approved_at", (await db.query(`select account_status, last_validated_school_year_id as sy, approved_at is not null as approved from public.profiles where id='${U.reg}'`)).rows[0], { account_status: "active", sy: 2, approved: true });
 expect("approve writes enrollment history", (await db.query(`select grade_level, section, school_year_label, approved_by_id from public.enrollment_validation_history where student_id='${U.reg}'`)).rows, [{ grade_level: "8", section: "Rizal", school_year_label: "2026-2027", approved_by_id: U.counselor }]);
 expect("approve notifies the student", (await db.query(`select message from public.notifications where user_id='${U.reg}'`)).rows.map((r) => r.message), ["Your student account has been approved for 2026-2027. You may now log in."]);
 expect("approved student sees own history", n(await as("reg", "select id from public.enrollment_validation_history")), 1);
 expect("cannot approve twice", await as("counselor", `select public.approve_registration('${U.reg}')`), "ERROR: Only pending registrations can be approved.");
+expect("refused second approval adds no audit row", (await audits("registration_approved")).length, 1);
 
 expect("rejection reason is required", await as("counselor", `select public.reject_registration('${U.reg2}', '   ')`), "ERROR: Reason for rejection is required.");
 expect("counselor rejects with a reason", one(await as("counselor", `select public.reject_registration('${U.reg2}', 'ID photo is blurry.')`)), { message: "Registration rejected." });
+expect("rejection writes one audit row without the reason text", await audits("registration_rejected"), [{ actor: U.counselor, type: "student_account", id: U.reg2, meta: { hasReason: true, studentId: U.reg2 } }]);
 expect("reject sets status, reason and rejected_at", (await db.query(`select account_status, rejection_reason, rejected_at is not null as rejected from public.profiles where id='${U.reg2}'`)).rows[0], { account_status: "rejected", rejection_reason: "ID photo is blurry.", rejected: true });
 expect("rejected user is told at sign-up", one(await asAnon("select public.registration_conflict('joy', '109323000002', 'joy@gmail.com')")), "This student registration was rejected. Please contact the guidance office before submitting another registration.");
 
@@ -170,6 +177,7 @@ expect("rejected user is told at sign-up", one(await asAnon("select public.regis
 expect("status change needs a reviewer", await as("reg", `select public.set_student_account_status('${U.reg}', 'active')`), "ERROR: You do not have permission to review student accounts.");
 expect("archiving needs a reason", await as("counselor", `select public.set_student_account_status('${U.reg}', 'deleted', '')`), "ERROR: Archive reason is required.");
 expect("counselor marks student for revalidation", one(await as("counselor", `select public.set_student_account_status('${U.reg}', 'pending_revalidation')`)), { message: "Account status updated." });
+expect("status change audited with old and new status", await audits("student_status_changed"), [{ actor: U.counselor, type: "student_account", id: U.reg, meta: { toStatus: "pending_revalidation", hasReason: false, studentId: U.reg, fromStatus: "active" } }]);
 expect("summary expects Grade 9", (await as("reg", "select public.get_revalidation_summary() as s"))[0].s.expectedNextGrade, "9");
 expect("summary for an active student is refused", await as("student", "select public.get_revalidation_summary()"), "ERROR: Your account is not in a revalidation state.");
 await db.exec(`insert into storage.objects (bucket_id, name) values ('school-id-proofs', '${U.reg}/reval.pdf')`);
@@ -180,10 +188,17 @@ expect("student submits revalidation", (await as("reg", submit("9")))[0].submit_
 expect("only one pending request", await as("reg", submit("9")), "ERROR: You already have a pending revalidation request.");
 expect("student cannot review own request", await as("reg", "select public.approve_revalidation(1)"), "ERROR: You do not have permission to review student accounts.");
 expect("student cannot insert requests directly", await as("reg", `insert into public.revalidation_requests (user_id, grade_level, section, school_id_proof_original_name, school_id_proof_stored_name, school_id_proof_mime, school_id_proof_size) values (auth.uid(), '9', 'x', 'a', 'b', 'c', 1)`), "ERROR: permission denied for table revalidation_requests");
+expect("student's refused review writes no audit row", (await audits("revalidation_approved")).length + (await audits("revalidation_rejected")).length, 0);
+expect("student cannot read audit events", n(await as("reg", "select id from public.audit_events")), 0);
+expect("student cannot write audit events", await as("reg", "insert into public.audit_events (event_type) values ('x')"), "ERROR: permission denied for table audit_events");
 expect("counselor rejects (reason optional)", one(await as("counselor", "select public.reject_revalidation(1)")), { message: "Revalidation request rejected.", studentStatus: "pending_revalidation", rejectionReason: null });
+expect("revalidation rejection writes one audit row", await audits("revalidation_rejected"), [{ actor: U.counselor, type: "revalidation_request", id: "1", meta: { hasReason: false, requestId: 1, studentId: U.reg } }]);
 expect("rejected student may resubmit", (await as("reg", submit("9")))[0].submit_revalidation.request.id, 2);
 expect("graduating a Grade 8 student is refused", await as("counselor", `select public.mark_student_graduated('${U.reg}')`), "ERROR: Only Grade 10 students can be marked as graduated from this revalidation action.");
 expect("counselor approves revalidation", one(await as("counselor", "select public.approve_revalidation(2)")), { message: "Revalidation request approved.", schoolYear: { id: 2, label: "2026-2027" } });
+expect("revalidation approval writes one audit row", await audits("revalidation_approved"), [{ actor: U.counselor, type: "revalidation_request", id: "2", meta: { requestId: 2, studentId: U.reg, schoolYearId: 2, schoolYearLabel: "2026-2027" } }]);
+expect("approving an already approved request is refused", await as("counselor", "select public.approve_revalidation(2)"), "ERROR: Pending revalidation request not found.");
+expect("refused revalidation approval adds no audit row", (await audits("revalidation_approved")).length, 1);
 expect("revalidation approval reactivates", (await db.query(`select account_status, school_id_proof_stored_name as proof from public.profiles where id='${U.reg}'`)).rows[0], { account_status: "active", proof: `${U.reg}/reval.pdf` });
 expect("revalidation updates roster", (await db.query("select grade_level, section from public.student_records where lrn='109323000001'")).rows[0], { grade_level: "9", section: "Mabini" });
 expect("revalidation adds history", n((await db.query(`select id from public.enrollment_validation_history where student_id='${U.reg}'`)).rows), 2);
@@ -194,14 +209,20 @@ await db.exec(`update public.profiles set account_status = 'pending_revalidation
 expect("no record: summary says contact guidance", (await as("student", "select public.get_revalidation_summary() as s"))[0].s.canSubmit, false);
 expect("allow-submission needs a reviewer", await as("student", `select public.allow_revalidation_submission('${U.student}')`), "ERROR: You do not have permission to review student accounts.");
 expect("counselor unlocks submission", one(await as("counselor", `select public.allow_revalidation_submission('${U.student}')`)), { message: "Student can now proceed with enrollment revalidation submission." });
+expect("unlock audited", await audits("revalidation_submission_allowed"), [{ actor: U.counselor, type: "student_account", id: U.student, meta: { studentId: U.student } }]);
 expect("unlocked: manual review from Grade 7 to 10", (({ manualGuidanceReview, minSelectableGrade, maxSelectableGrade, canSubmit }) => ({ manualGuidanceReview, minSelectableGrade, maxSelectableGrade, canSubmit }))((await as("student", "select public.get_revalidation_summary() as s"))[0].s), { manualGuidanceReview: true, minSelectableGrade: "7", maxSelectableGrade: "10", canSubmit: true });
 expect("unlocked student submits", (await as("student", `select public.submit_revalidation('10', 'Rizal', '${U.student}/x.png', 'x.png', 'image/png', 1000)`))[0].submit_revalidation.request.reviewType, "guidance_manual");
 expect("counselor approves manual revalidation", one(await as("counselor", "select public.approve_revalidation(3)")).message, "Revalidation request approved.");
+expect("second revalidation approval adds a second row", (await audits("revalidation_approved")).map((r) => r.id), ["2", "3"]);
 expect("unlock flag cleared", (await db.query(`select account_status, revalidation_submission_unlocked as u from public.profiles where id='${U.student}'`)).rows[0], { account_status: "active", u: false });
 expect("Grade 10 student marked graduated", one(await as("counselor", `select public.mark_student_graduated('${U.student}')`)).studentStatus, "graduated");
+expect("graduation audited", await audits("student_graduated"), [{ actor: U.counselor, type: "student_account", id: U.student, meta: { studentId: U.student, fromStatus: "active", closedPendingRequests: 0 } }]);
 expect("counselor archives with a reason", one(await as("counselor", `select public.set_student_account_status('${U.reg2}', 'deleted', 'Duplicate account')`)), { message: "Account archived." });
 expect("archived account only restores to inactive", await as("counselor", `select public.set_student_account_status('${U.reg2}', 'active')`), "ERROR: Archived accounts can only be restored to inactive.");
 expect("archived account restores to inactive", one(await as("counselor", `select public.set_student_account_status('${U.reg2}', 'inactive')`)), { message: "Archived account restored to inactive." });
+expect("archive and restore audited, refused restore not", (await audits("student_status_changed")).map((r) => [r.meta.fromStatus, r.meta.toStatus, r.meta.hasReason]), [["active", "pending_revalidation", false], ["rejected", "deleted", true], ["deleted", "inactive", false]]);
+expect("audit metadata never holds reason text", n((await db.query("select id from public.audit_events where safe_metadata::text ~* 'blurry|duplicate|reason\"\s*:\s*\"'")).rows), 0);
+expect("audit rows in all", await auditTotal(), 10);
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
