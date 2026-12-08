@@ -11,6 +11,8 @@ as the working fallback until this version is finished.
 | `migrations/20261208000300_auth_and_rls.sql` | Profile creation on sign-up, access helpers, row-level security, Realtime |
 | `migrations/20261208000400_storage.sql` | Private upload buckets and their access rules |
 | `migrations/20261208000500_account_lifecycle.sql` | Sign-up checks, registration review, revalidation, login lookups |
+| `migrations/20261208000600_account_review_audit.sql` | Audit rows for the account review functions |
+| `migrations/20261208000700_student_concerns.sql` | Students submit, list and open their concerns; attachments, withdrawal requests, follow-up answers |
 | `functions/sign-in/` | Edge Function: log in with username or LRN |
 | `tests/rls-check.mjs` | Access-rule tests on an in-memory Postgres. Run `npm run test:db`; no Docker needed |
 
@@ -53,11 +55,11 @@ as the working fallback until this version is finished.
   - `approve_revalidation()` and `reject_revalidation()`
 
   Students use `get_revalidation_summary()` and `submit_revalidation()`.
-- **Writes that touch several tables** go through Postgres functions. Those for
-  concerns and case work are still to be written (slices 3–4). For now, direct
-  inserts are blocked on:
+- **Writes that touch several tables** go through Postgres functions. The
+  student side of concerns is done (slice 3, below); counselor case work is
+  slice 4. Direct inserts are blocked on:
   - `concerns`, `concern_messages` and `concern_attachments`
-  - `revalidation_requests` and `notifications`
+  - `revalidation_requests`, `concern_withdrawal_requests` and `notifications`
   - role and status changes on `profiles`
 - **Uploaded files** go in three private buckets: `school-id-proofs/<user id>/…`,
   `profile-photos/<user id>/…` and `concern-attachments/<concern id>/…`.
@@ -124,8 +126,8 @@ Done by whoever holds the school-owned Supabase account:
 1. ~~Schema, access rules, buckets~~ (done)
 2. ~~Sign-up and login, account review, revalidation, profile photos~~ (done; see
    "Slice 2 notes" below)
-3. `submit_concern()`, so students can create and view concerns, with
-   attachments in Storage.
+3. ~~`submit_concern()`, so students can create and view concerns, with
+   attachments in Storage~~ (done; see "Slice 3 notes" below)
 4. Counselor workflow functions: assign, assess, follow up, messages.
 5. Realtime notifications in the React app, replacing SSE.
 6. Gmail SMTP for Auth emails, and an Edge Function for parent and counselor alerts.
@@ -176,3 +178,99 @@ Not checked without a real project:
 - Storage uploads, signed links, and the bucket size and type limits
 
 `npm run test:db` checks the database functions and access rules only.
+
+## Slice 3 notes
+
+No new setup steps: apply `20261208000700_student_concerns.sql` with the
+others. There is no Edge Function in this slice (see "Counselor emails" below).
+
+### How a student submits a concern
+
+1. The form checks the files first (at most 10; JPG, JPEG, PNG, PDF, DOC or
+   DOCX with a matching type; non-images up to 10 MB).
+2. `submit_concern()` runs in one transaction and creates:
+   - the concern and its intake details (incident date, place, safety answers)
+   - the first status-history row (`pending`)
+   - the involved students
+   - an assignment, if there is exactly one active counselor (stage `triage`)
+   - an urgent alert, if any safety answer is "yes"
+   - a notification for every active counselor
+3. Each file is shrunk if it is an image (`src/lib/storage.js`), then uploaded to
+   `concern-attachments/<concern id>/<time>-<random>.<ext>`.
+4. `record_concern_attachments()` checks that each object is in that folder and
+   really exists, and applies the Express type and size rules. Storage's own
+   record of the size and type wins over what the browser reports.
+
+Only the student who owns the concern, while active, can do steps 3 and 4,
+and only while the concern is open.
+
+### What the student pages call
+
+| Express route | Supabase |
+|---|---|
+| `POST /api/concerns` | `submit_concern()` + upload + `record_concern_attachments()` |
+| `GET /api/concerns` (student) | `list_my_concerns()` |
+| `GET /api/concerns/:id/report`, `/follow-ups`, `/disposition` (student) | `get_my_concern_detail()` |
+| `GET /api/concerns/:id/attachments/:fileId` | `open_concern_attachment()`, then a 5-minute signed link |
+| `POST /api/concerns/:id/withdrawal-request` | `request_concern_withdrawal()` |
+| `POST /api/concerns/:id/follow-ups/:fid/response` | `respond_to_follow_up()` |
+| `GET /api/students/search` | `search_students()` |
+| `GET /api/concern-metadata/categories` and `/procedures` | direct reads of the category and policy tables |
+
+Audit rows, as Express wrote them:
+- `case_view` / `case_report` each time a student opens a concern
+- `attachment_download` / `concern_attachment`, with `scanStatus`
+- `withdrawal_requested` / `withdrawal`
+- `follow_up_student_response` / `follow_up`
+
+Submitting a concern writes no audit row; Express didn't either.
+
+Still on Express until slice 4: the message thread inside the student's
+concern, and the whole counselor queue and case panel.
+
+### Counselor emails
+
+Express also emails the Guidance Office when a concern comes in (always for
+urgent ones; routine ones unless `EMAIL_COUNSELOR_ON_NEW_CONCERN=false`) and
+audits each attempt as `counselor_alert_email`. That needs SMTP, so it moves
+to the slice 6 Edge Function. Until then counselors get only the in-app
+notification row.
+
+### Changes from the Express version
+
+- Only students can call `submit_concern()`. Express also let a guidance
+  counselor post to `/api/concerns`.
+- The `FEATURE_STUDENT_CONCERN_INTAKE` switch (a 503 during a controlled
+  rollout) isn't ported. Submission is always on.
+- Attachments are uploaded after the concern is saved, not in the same
+  request. If an upload fails, the concern still exists and the student is
+  told which files didn't go through. Express saved all or nothing.
+- A student could only attach files while submitting. Now the owner can add
+  files while the concern is open, up to 10 in all.
+- Images are shrunk to about 300 KB JPEGs before upload, so an image over
+  10 MB is no longer refused.
+- A title, description or category made only of spaces is refused, and all
+  text is trimmed. Express accepted spaces and stored the title untrimmed.
+- The incident time is sent with the browser's time zone. Express read the
+  form's local time in the server's time zone.
+- Involved students are picked by their user id (a UUID).
+- Students no longer read or insert `concern_withdrawal_requests` directly.
+  The direct insert skipped the closed and already-pending checks and the
+  counselor notifications. The direct read showed the counselor's internal
+  `decision_note` and `continuing_school_action`, which Express never sent to
+  students. They now see their requests through `get_my_concern_detail()`.
+- Counselor notifications about a new concern don't go out as a live push yet
+  (Realtime is slice 5). The rows are written now.
+- Category support text is read straight from the tables. The app selects
+  only student-safe columns, but `policies_and_procedures.internal_description`
+  is still readable by any signed-in user through the API. Tightening that
+  belongs with slice 7 (governance).
+
+### Not checked without a real project
+
+- Uploads to `concern-attachments` and the signed download links
+- That `storage.objects.metadata` holds `size` and `mimetype` as expected (the
+  tests use a stand-in table)
+- The supabase-js calls from the pages themselves; `npm run test:db` covers
+  the database functions and access rules only
+

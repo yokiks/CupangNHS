@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
+import { fetchCategoryCatalog } from '../../lib/concerns'
 
 import { STAGE_LABELS } from '../../utils/caseStages'
 
@@ -39,8 +40,8 @@ const ConcernFilters = ({
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
-    axios.get('/api/concern-metadata/categories')
-      .then(({ data }) => setCategories([
+    fetchCategoryCatalog()
+      .then((data) => setCategories([
         ...(data.categories || []),
         ...(data.legacyCategories || []),
       ]))

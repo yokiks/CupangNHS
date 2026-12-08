@@ -59,6 +59,8 @@ const extensionFor = (type) => ({
   'image/webp': 'webp',
   'image/gif': 'gif',
   'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 }[type] || 'bin')
 
 const randomPart = () => Math.random().toString(36).slice(2, 10)
@@ -68,6 +70,19 @@ const randomPart = () => Math.random().toString(36).slice(2, 10)
 export const uploadToOwnFolder = async ({ bucket, userId, prefix, blob, type, name }) => {
   const path = `${userId}/${prefix}-${Date.now()}-${randomPart()}.${extensionFor(type)}`
   const { error } = await supabase.storage.from(bucket).upload(path, blob, {
+    contentType: type,
+    upsert: false,
+  })
+  if (error) throw error
+  return { path, originalName: name, mime: type, size: blob.size }
+}
+
+// Uploads an already shrunk file into concern-attachments/<concern id>/ and
+// returns what record_concern_attachments() needs. The stored name is random;
+// the original name is kept for display and downloads.
+export const uploadConcernAttachment = async (concernId, { blob, type, name }) => {
+  const path = `${concernId}/${Date.now()}-${randomPart()}.${extensionFor(type)}`
+  const { error } = await supabase.storage.from('concern-attachments').upload(path, blob, {
     contentType: type,
     upsert: false,
   })

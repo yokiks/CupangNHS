@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
-import { downloadProtectedFile } from '../../utils/secureFiles'
+import { errorMessage } from '../../lib/supabase'
+import { getMyConcernDetail, openConcernAttachment, requestConcernWithdrawal, respondToFollowUp as sendFollowUpResponse } from '../../lib/concerns'
 import MessageThread from './MessageThread'
 import { STAGE_ORDER, STAGE_LABELS, STAGE_COLORS, displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
 import { useToast } from '../../context/ToastContext'
@@ -33,18 +33,15 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   useEffect(() => {
     if (!concernId) return
     setLoading(true)
-    Promise.all([
-      axios.get(`/api/concerns/${concernId}/report`),
-      axios.get(`/api/concerns/${concernId}/follow-ups`),
-      axios.get(`/api/concerns/${concernId}/disposition`),
-    ])
-      .then(([report, followUpResult, dispositionResult]) => { setData(report.data); setFollowUps(followUpResult.data.followUps || []); setDisposition(dispositionResult.data) })
+    getMyConcernDetail(concernId)
+      .then((detail) => { setData(detail); setFollowUps(detail.followUps || []); setDisposition(detail.disposition) })
       .catch((err) => {
         console.error('Failed to load concern details:', err)
+        showToast(errorMessage(err, 'Unable to load concern details.'), 'error')
         onClose?.()
       })
       .finally(() => setLoading(false))
-  }, [concernId, onClose])
+  }, [concernId, onClose, showToast])
 
   if (loading) {
     return (
@@ -69,22 +66,24 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
       description: 'Tell the Guidance Office why you want to withdraw this concern. Your request will be reviewed, and the school record is kept.',
       submitLabel: 'Submit request',
       fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }],
-      onSubmit: values => axios.post(`/api/concerns/${concernId}/withdrawal-request`, values),
+      onSubmit: values => requestConcernWithdrawal(concernId, values.reason),
     })
     if (!done) return
-    const result = await axios.get(`/api/concerns/${concernId}/disposition`)
-    setDisposition(result.data)
+    try {
+      const detail = await getMyConcernDetail(concernId)
+      setDisposition(detail.disposition)
+    } catch { /* the request was saved; the history refreshes next time */ }
     showToast('Withdrawal request sent.', 'success')
   }
 
   const respondToFollowUp = async (item, response) => {
     const send = async note => {
-      const result = await axios.post(`/api/concerns/${concernId}/follow-ups/${item.id}/response`, { response, note })
-      setFollowUps(current => current.map(entry => entry.id === item.id ? result.data.followUp : entry))
+      const result = await sendFollowUpResponse(concernId, item.id, response, note)
+      setFollowUps(current => current.map(entry => entry.id === item.id ? result.followUp : entry))
     }
     if (response === 'confirmed') {
       try { await send(''); showToast('Thank you. The Guidance Office will expect you.', 'success') }
-      catch (error) { showToast(error.response?.data?.message || 'Unable to send your response.', 'error') }
+      catch (error) { showToast(errorMessage(error, 'Unable to send your response.'), 'error') }
       return
     }
     const done = await openDialog({
@@ -180,7 +179,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                   <button
                     type="button"
                     key={f.id}
-                    onClick={() => downloadProtectedFile(f.url, f.name)}
+                    onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to download attachment.'), 'error'))}
                     className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded"
                   >
                     {f.name} ({(f.size / 1024).toFixed(1)} KB)

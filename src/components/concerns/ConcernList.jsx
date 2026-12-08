@@ -10,6 +10,7 @@ import Pagination from '../Pagination'
 import { subscribeToAuthenticatedEvents } from '../../utils/secureFiles'
 import FollowUpQueue from './FollowUpQueue'
 import { displayStage, isFinalStage } from '../../utils/caseStages'
+import { listMyConcerns } from '../../lib/concerns'
 
 const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 'follow_up', 'closure_review', 'closed', 'withdrawn']
 
@@ -62,15 +63,18 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       params.append('sortBy', sortBy)
       params.append('sortOrder', sortOrder)
 
-      const res = await axios.get(`/api/concerns?${params.toString()}`)
-      const concernsFromServer = res.data
+      // Students read their own list from Supabase; the counselor queue still
+      // uses the Express API until slice 4.
+      const concernsFromServer = isCounselor
+        ? (await axios.get(`/api/concerns?${params.toString()}`)).data
+        : await listMyConcerns(Object.fromEntries(params))
       const visibleConcerns = concernsFromServer
 
       setConcerns(visibleConcerns)
       setFilteredConcerns(visibleConcerns)
     } catch (error) {
       console.error('Error fetching concerns:', error)
-      setLoadError(error.response?.data?.message || 'Unable to load the concern queue. Check the connection and try again.')
+      setLoadError(error.response?.data?.message || (!isCounselor && error.message) || 'Unable to load the concern queue. Check the connection and try again.')
     } finally {
       setLoading(false)
     }
