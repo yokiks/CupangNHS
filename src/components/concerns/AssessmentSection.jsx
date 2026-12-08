@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { errorMessage } from '../../lib/supabase'
 import { getAssessment, saveAssessment } from '../../lib/caseWork'
 import { useToast } from '../../context/ToastContext'
+import { toLocalInputValue } from '../FormDialog'
 
 const EMPTY = {
   severity: '',
@@ -13,7 +14,8 @@ const EMPTY = {
   responseDueAt: '',
 }
 
-const toLocalInput = value => value ? new Date(value).toISOString().slice(0, 16) : ''
+// datetime-local inputs take local time; toISOString() would show UTC.
+const toLocalInput = toLocalInputValue
 
 const TAGALOG_WORDS = /\b(ang|mga|ng|sa|para|hindi|may|ako|ikaw|kami|namin|niya|ito|iyon|dahil|pero|kung|kapag|gusto|kailangan|tulong|problema|paaralan|klase|aral)\b/i
 const CATEGORY_LABELS = {
