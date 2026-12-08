@@ -756,3 +756,36 @@ Checked on the real project:
 Found while setting up: the project granted no table access to signed-in
 users, so every table read failed and nobody could log in. The tests had
 assumed the older defaults. Both are fixed (see "Table privileges" above).
+
+## Live site
+
+The frontend went live on 2026-12-08 at
+https://cupangnhs.cupangnhs.workers.dev, on `cupangnhs-dev`. It runs on
+Cloudflare **Workers**, not Pages: a build connected to GitHub deploys `main`.
+Every page address serves the app, so deep links such as `/dashboard` and
+`/reset-password` work without a `_redirects` file.
+
+Settings it needs:
+- Cloudflare, under Settings, **Build**, Variables and secrets:
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (the publishable key) and
+  `NODE_VERSION=22`, plus the optional `VITE_GUIDANCE_*` contact details.
+  Vite reads them while it builds. The separate "Variables and Secrets" box
+  at the top of Settings is for the running Worker, and a build ignores it.
+  Rebuild after any change.
+- Supabase Auth, URL Configuration: Site URL is the address above, and
+  `https://cupangnhs.cupangnhs.workers.dev/**` is in Redirect URLs (the
+  localhost ones stay for development).
+- Function secret `APP_URL` is the address above. `ALLOWED_ORIGIN` is still
+  unset, so local development can call the functions too.
+
+To check a deploy, fetch the `/assets/index-*.js` file named in the page and
+look for `savyjhjiffyimqyutemr.supabase.co`. If it is missing, the build ran
+without the variables and the console says "Supabase is not configured".
+
+Checked on the live site on 2026-12-08: `counselor1` signs in through
+`sign-in` and the counselor dashboard loads, and none of its 16 Supabase
+requests failed. Not checked there yet: a student concern with an
+attachment, live notifications, the password-reset link and the
+counselor alert link.
+
+To roll back, see `SUPABASE_MERGE_ROLLBACK_PLAN.md` in the repository root.
