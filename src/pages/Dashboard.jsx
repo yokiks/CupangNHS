@@ -94,6 +94,13 @@ const Dashboard = () => {
     setReviewConcernDeleted(!isCounselor && (concern.status === 'deleted' || concern.recordState === 'archived' || isDeletedView))
   }, [isCounselor])
 
+  // Stable, so a Dashboard re-render never looks like a new panel to the
+  // review panel's effects.
+  const handleCloseCounselorReview = useCallback(() => {
+    setReviewConcernId(null)
+    setRefreshKey((key) => key + 1)
+  }, [])
+
   const handleGenerateOverallReport = useCallback(async () => {
     setGeneratingReport(true)
     try {
@@ -454,10 +461,7 @@ const Dashboard = () => {
           <CounselorReviewPanel
             concernId={reviewConcernId}
             unreadMessages={reviewUnreadMessages}
-            onClose={() => {
-              setReviewConcernId(null)
-              setRefreshKey((key) => key + 1)
-            }}
+            onClose={handleCloseCounselorReview}
             onPrint={handlePrintReport}
           />
         ) : (

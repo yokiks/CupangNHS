@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorMessage } from '../../lib/supabase'
 import { openConcernAttachment } from '../../lib/concerns'
-import { acknowledgeUrgentAlert, getCaseReport, saveCaseReport } from '../../lib/caseWork'
+import { caseActions, studentLanguage as detectStudentLanguage } from '../../lib/caseWorkspace'
+import { CaseProvider, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
 import AssessmentSection from './AssessmentSection'
@@ -33,13 +34,19 @@ const SAFETY_QUESTION_LABELS = {
   otherUrgentSafety: 'Other urgent safety issue',
 }
 
-const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMessages = 0 }) => {
+// The panel loads its case through CaseProvider, keyed on concernId only.
+const CounselorReviewPanel = ({ concernId, ...props }) => (
+  <CaseProvider concernId={concernId}>
+    <ReviewPanel {...props} />
+  </CaseProvider>
+)
+
+const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [acknowledgingAlert, setAcknowledgingAlert] = useState(false)
+  const { concernId, caseData: data, nextStep, error: loadError, busy, run, reload } = useCase()
+  const saving = busy === 'save-report'
+  const acknowledgingAlert = busy === 'acknowledge-alert'
   const [initialAction, setInitialAction] = useState('')
   const [workflowRefreshKey, setWorkflowRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
@@ -47,6 +54,10 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   useEffect(() => { if (activeTab === 'messages') setMessagesSeen(true) }, [activeTab])
   const unreadBadge = !messagesSeen && unreadMessages > 0 ? unreadMessages : 0
   const dialogRef = useRef(null)
+  // The latest onClose, so a parent that passes a new function on every
+  // render doesn't re-run the effects below.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose }, [onClose])
   const closeButtonRef = useRef(null)
   const tabNavRef = useRef(null)
 
@@ -61,14 +72,17 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
     nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
   }, [activeTab])
 
+  // Focus and keyboard handling start once, when the case has loaded; a
+  // reload after a save must not move focus out of the field being edited.
+  const loaded = Boolean(data)
   useEffect(() => {
-    if (!data || !dialogRef.current) return undefined
+    if (!loaded || !dialogRef.current) return undefined
 
     closeButtonRef.current?.focus()
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose?.()
+        onCloseRef.current?.()
         return
       }
       if (event.key !== 'Tab') return
@@ -90,12 +104,16 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [data])
+  }, [loaded])
 
+  // Sections that don't save through run() yet report changes here; reloading
+  // the case keeps the next-step banner up to date.
   const handleWorkflowChanged = () => {
     setWorkflowRefreshKey(key => key + 1)
+    reload().catch(() => {})
     onChanged?.()
   }
+
 
   const [adminNotes, setAdminNotes] = useState('')
   const [findings, setFindings] = useState('')
@@ -103,48 +121,34 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
   const [closingRemarks, setClosingRemarks] = useState('')
   const [followUpRequired, setFollowUpRequired] = useState(false)
 
+  // Drafts start from the saved report once, when the case first loads. Later
+  // reloads (after any save) leave what the counselor is typing alone.
+  const draftsLoaded = useRef(false)
   useEffect(() => {
-    if (!concernId) return
-    setLoading(true)
-    getCaseReport(concernId)
-      .then((result) => {
-        const res = { data: result }
-        setData(res.data)
-        if (res.data.report) {
-          setAdminNotes(res.data.report.adminNotes || '')
-          setFindings(res.data.report.findings || '')
-          setRecommendations(res.data.report.recommendations || '')
-          setClosingRemarks(res.data.report.closingRemarks || '')
-          setFollowUpRequired(res.data.report.followUpRequired || false)
-        }
-        setInitialAction(res.data.urgentAlert?.initialAction || '')
-      })
-      .catch((err) => {
-        console.error('Failed to load report data:', err)
-        showToast('Failed to load concern details.', 'error')
-        onClose?.()
-      })
-      .finally(() => setLoading(false))
-  }, [concernId, onClose])
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      await saveCaseReport(concernId, {
-        adminNotes,
-        findings,
-        recommendations,
-        closingRemarks,
-        followUpRequired,
-      })
-      onChanged?.()
-      showToast('Report saved successfully!', 'success')
-    } catch {
-      showToast('Failed to save report. Please try again.', 'error')
-    } finally {
-      setSaving(false)
+    if (!data || draftsLoaded.current) return
+    draftsLoaded.current = true
+    if (data.report) {
+      setAdminNotes(data.report.adminNotes || '')
+      setFindings(data.report.findings || '')
+      setRecommendations(data.report.recommendations || '')
+      setClosingRemarks(data.report.closingRemarks || '')
+      setFollowUpRequired(data.report.followUpRequired || false)
     }
-  }
+    setInitialAction(data.urgentAlert?.initialAction || '')
+  }, [data])
+
+  // A case that can't be opened closes the panel.
+  useEffect(() => {
+    if (!loadError || data) return
+    console.error('Failed to load report data:', loadError)
+    showToast('Failed to load concern details.', 'error')
+    onCloseRef.current?.()
+  }, [loadError, data, showToast])
+
+  const handleSave = () => run(
+    caseActions.saveReport({ adminNotes, findings, recommendations, closingRemarks, followUpRequired }),
+    { success: 'Report saved successfully!', error: 'Failed to save report. Please try again.' },
+  ).then(() => onChanged?.(), () => {})
 
   const handlePrintReport = () => {
     onPrint?.({
@@ -159,32 +163,19 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
     })
   }
 
-  const handleAcknowledgeAlert = async () => {
+  const handleAcknowledgeAlert = () => {
     if (!data?.urgentAlert?.id || !initialAction.trim()) {
       showToast('Record the initial action taken before acknowledging the alert.', 'error')
       return
     }
-    setAcknowledgingAlert(true)
-    try {
-      const res = { data: await acknowledgeUrgentAlert(data.urgentAlert.id, initialAction.trim()) }
-      setData(current => ({
-        ...current,
-        urgentAlert: {
-          ...current.urgentAlert,
-          ...res.data,
-          acknowledgedBy: { id: res.data.acknowledgedBy, name: 'Current guidance counselor' },
-        },
-      }))
-      window.dispatchEvent(new CustomEvent('notifications:refresh'))
-      showToast('Urgent alert acknowledged and initial action recorded.', 'success')
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to acknowledge urgent alert.'), 'error')
-    } finally {
-      setAcknowledgingAlert(false)
-    }
+    run(
+      caseActions.acknowledgeUrgentAlert(data.urgentAlert.id, initialAction.trim()),
+      { success: 'Urgent alert acknowledged and initial action recorded.', error: 'Unable to acknowledge urgent alert.' },
+    ).catch(() => {})
   }
 
-  if (loading) {
+  if (!data) {
+    if (loadError) return null
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
         <div className="bg-white rounded-xl p-8">
@@ -195,23 +186,9 @@ const CounselorReviewPanel = ({ concernId, onClose, onPrint, onChanged, unreadMe
     )
   }
 
-  if (!data) return null
-
   const { concern, student, statusHistory, files, involvedStudents, urgentAlert } = data
   const intakeDetails = concern.intakeDetails
-  const studentLanguage = /\b(ang|mga|ng|sa|para|hindi|may|ako|ikaw|kami|namin|niya|ito|iyon|dahil|pero|kung|kapag|gusto|kailangan|tulong|problema|paaralan|klase|aral)\b/i.test(`${concern.title || ''} ${concern.description || ''} ${intakeDetails?.additionalInformation || ''}`) ? 'Tagalog' : 'English'
-  const assessment = data.assessment
-  const hasStructuredAction = (data.interventions || []).length > 0 || (data.referrals || []).length > 0 || (data.coordination || []).length > 0
-  const hasFollowUp = (data.followUps || []).length > 0
-  const nextStep = urgentAlert && !urgentAlert.acknowledged
-    ? { key: 'overview', title: 'Acknowledge the urgent alert', detail: 'Record the immediate action taken before continuing the case review.' }
-    : !assessment
-      ? { key: 'assessment', title: 'Complete the initial assessment', detail: 'Set severity, rationale, confidentiality, and response deadline.' }
-      : assessment.severity === 'high_risk' && !hasStructuredAction
-        ? { key: 'actions', title: 'Add an intervention or referral', detail: 'High-risk cases need a documented structured response.' }
-        : data.report?.followUpRequired && !hasFollowUp
-          ? { key: 'followup', title: 'Plan the next follow-up', detail: 'Schedule the next contact or record why follow-up is not required.' }
-          : { key: 'closure', title: 'Review closure readiness', detail: 'Run the closure review when interventions, procedures, and follow-ups are complete.' }
+  const studentLanguage = detectStudentLanguage(data)
   const workflowSteps = [
     ['overview', '1', 'Review intake'],
     ['assessment', '2', 'Assess and classify'],
