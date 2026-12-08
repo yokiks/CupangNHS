@@ -589,6 +589,13 @@ is for signed-in users, and it refuses anyone without `case.manage`.
 `cupangnhs-dev` (ref `savyjhjiffyimqyutemr`, Singapore, Free plan) was set up
 on 2026-12-08:
 - All migrations through `20261208001000_table_grants.sql` applied.
+- `20261208001100_email_alerts.sql` applied the same day. The project now
+  has `pg_net` 0.20.4, the deferred trigger `concerns_counselor_alert`, and
+  `concern_alert_secret` in Vault. The new functions' privileges match the
+  tests. Still to do (setup step 11): the Gmail App Password, the SMTP settings,
+  the function secrets, deploying `concern-alert` and `notify-parent`, and
+  `edge_functions_url` in Vault. Until that URL exists, each new concern is
+  audited as `not_configured` and no alert email goes out.
 - `sign-in` deployed. A made-up account gets "Invalid credentials."
 - School year `2026-2027` is active.
 - The first guidance counselor is `counselor1` (Guidance Counselor).
