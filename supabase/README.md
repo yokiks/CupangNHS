@@ -574,9 +574,8 @@ is for signed-in users, and it refuses anyone without `case.manage`.
 
 ### Not checked without a real project
 
-- That `npm:nodemailer` signs in to Gmail and sends from Supabase's Edge
-  Runtime on port 465. Neither function could be type-checked or run here
-  (no Deno).
+- Neither function's own email path has run end to end yet. Gmail sending
+  from the Edge Runtime itself works (see "Dev project status").
 - The `pg_net` call, the Vault reads and the deferred trigger on the hosted
   database. `npm run test:db` checks them against stand-ins for `net` and
   `vault`: one queued call per app submission, none for refused submissions or
@@ -601,6 +600,10 @@ on 2026-12-08:
   and reaches the database. `notify-parent` answers 401 without a login, and
   its CORS preflight passes. Auth's custom SMTP settings were not checked
   from here.
+- Gmail sending confirmed the same day. A temporary function, since deleted,
+  used the same secrets and settings as `_shared/mail.ts` (nodemailer, port
+  465, App Password). It sent one test email, and Gmail answered
+  `250 2.0.0 OK`.
 - `sign-in` deployed. A made-up account gets "Invalid credentials."
 - School year `2026-2027` is active.
 - The first guidance counselor is `counselor1` (Guidance Counselor).
