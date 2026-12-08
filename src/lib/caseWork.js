@@ -59,16 +59,7 @@ export const listAssignableUsers = () => rpc('list_assignable_users')
 export const listSpecialClassifications = () => rpc('list_special_classifications')
 
 export const getAssessment = concernId => rpc('get_assessment', { p_concern_id: concernId })
-export const saveAssessment = (concernId, form) => rpc('save_assessment', {
-  p_concern_id: concernId,
-  p_severity: orNull(form.severity),
-  p_severity_rationale: form.severityRationale,
-  p_immediate_safety_review_completed: Boolean(form.immediateSafetyReviewCompleted),
-  p_immediate_danger_indicators: form.immediateDangerIndicators || [],
-  p_assessment_summary: form.assessmentSummary,
-  p_confidentiality_level: orNull(form.confidentialityLevel),
-  p_response_due_at: isoOrNull(form.responseDueAt),
-})
+// Saving it is a run() action in lib/caseWorkspace.
 
 export const getClassifications = concernId => rpc('get_classifications', { p_concern_id: concernId })
 export const saveClassifications = (concernId, classifications) =>
@@ -160,36 +151,8 @@ export const notifyParent = async (concernId, { reason, informationDisclosed, au
 // ---------------------------------------------------------------------------
 export const getCaseFollowUps = concernId => rpc('get_case_follow_ups', { p_concern_id: concernId })
 export const getMyFollowUpQueue = queue => rpc('get_my_follow_up_queue', { p_queue: queue || 'all' })
+// Scheduling and updating follow-ups are run() actions in lib/caseWorkspace.
 
-export const createFollowUp = (concernId, form) => rpc('create_follow_up', {
-  p_concern_id: concernId,
-  p_assigned_owner_id: orNull(form.assignedOwnerId),
-  p_due_at: isoOrNull(form.dueAt),
-  p_contact_type: form.contactType,
-  p_next_action: form.nextAction,
-  p_student_visible: Boolean(form.studentVisible),
-  p_student_note: orNull(form.studentNote),
-})
-export const updateFollowUp = (concernId, followUpId, form) => rpc('update_follow_up', {
-  p_concern_id: concernId,
-  p_follow_up_id: followUpId,
-  p_assigned_owner_id: orNull(form.assignedOwnerId),
-  p_due_at: isoOrNull(form.dueAt),
-  p_status: form.status || 'scheduled',
-  p_reason: form.reason,
-  p_contact_type: orNull(form.contactType),
-  p_next_action: orNull(form.nextAction),
-  p_student_visible: Boolean(form.studentVisible),
-  p_student_note: orNull(form.studentNote),
-})
-export const completeFollowUp = (concernId, followUpId, form) => rpc('complete_follow_up', {
-  p_concern_id: concernId,
-  p_follow_up_id: followUpId,
-  p_progress_outcome: form.progressOutcome,
-  p_remaining_risk: form.remainingRisk,
-  p_next_action: form.nextAction,
-  p_next_follow_up_at: isoOrNull(form.nextFollowUpAt),
-})
 
 // ---------------------------------------------------------------------------
 // Messages (students and counselors)
@@ -216,24 +179,7 @@ export const postConcernMessage = async (concernId, { body, internal, files }) =
 // Closure, reopening, withdrawal decisions, records archive
 // ---------------------------------------------------------------------------
 export const getCaseDisposition = concernId => rpc('get_case_disposition', { p_concern_id: concernId })
-export const reviewClosure = concernId => rpc('review_closure', { p_concern_id: concernId })
-export const closeConcern = (concernId, form) => rpc('close_concern', {
-  p_concern_id: concernId,
-  p_closure_reason: form.closureReason,
-  p_case_outcome: form.caseOutcome,
-  p_intervention_disposition: form.interventionDisposition,
-  p_referral_disposition: form.referralDisposition,
-  p_follow_up_disposition: form.followUpDisposition,
-  p_residual_risk: form.residualRisk,
-  p_student_safe_summary: form.studentSafeSummary,
-})
-export const reopenConcern = (concernId, { reason, targetStage }) =>
-  rpc('reopen_concern', { p_concern_id: concernId, p_reason: reason, p_target_stage: orNull(targetStage) })
-export const decideWithdrawal = (concernId, requestId, { decision, decisionNote, studentDecisionNote, continuingSchoolAction }) =>
-  rpc('decide_withdrawal', {
-    p_concern_id: concernId, p_request_id: requestId, p_decision: decision,
-    p_decision_note: decisionNote, p_student_decision_note: studentDecisionNote,
-    p_continuing_school_action: continuingSchoolAction,
-  })
+// The closure review, closing, reopening and withdrawal decisions are run()
+// actions in lib/caseWorkspace. Archiving stays here for the concern list too.
 export const archiveConcern = (concernId, reason) => rpc('archive_concern', { p_concern_id: concernId, p_reason: reason })
 export const unarchiveConcern = (concernId, reason) => rpc('unarchive_concern', { p_concern_id: concernId, p_reason: orNull(reason) })

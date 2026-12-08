@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { errorMessage } from '../../lib/supabase'
-import { getAssessment, saveAssessment } from '../../lib/caseWork'
+import { getAssessment } from '../../lib/caseWork'
+import { caseActions, studentLanguage } from '../../lib/caseWorkspace'
+import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import { toLocalInputValue } from '../FormDialog'
 
@@ -17,7 +18,6 @@ const EMPTY = {
 // datetime-local inputs take local time; toISOString() would show UTC.
 const toLocalInput = toLocalInputValue
 
-const TAGALOG_WORDS = /\b(ang|mga|ng|sa|para|hindi|may|ako|ikaw|kami|namin|niya|ito|iyon|dahil|pero|kung|kapag|gusto|kailangan|tulong|problema|paaralan|klase|aral)\b/i
 const CATEGORY_LABELS = {
   academic: 'academic', behavioral: 'behavioral', general: 'general', safety: 'safety', other: 'other',
 }
@@ -25,7 +25,9 @@ const CATEGORY_LABELS = {
 const buildSuggestedDraft = context => {
   if (!context) return null
   const sourceText = `${context.title || ''} ${context.description || ''} ${context.additionalInformation || ''}`
-  const isTagalog = TAGALOG_WORDS.test(sourceText)
+  const isTagalog = studentLanguage({
+    concern: { title: context.title, description: context.description, intakeDetails: { additionalInformation: context.additionalInformation } },
+  }) === 'Tagalog'
   const category = CATEGORY_LABELS[context.category] || context.category || 'student-support'
   const reportExcerpt = String(context.description || context.additionalInformation || '').trim().replace(/\s+/g, ' ').slice(0, 260)
   const urgent = context.immediateActionRequired || Object.values(context.safetyResponses || {}).some(value => value === 'yes')
@@ -55,15 +57,16 @@ const buildSuggestedDraft = context => {
   }
 }
 
-const AssessmentSection = ({ concernId, onChanged }) => {
+const AssessmentSection = () => {
   const { showToast } = useToast()
+  const { concernId, run, busy } = useCase()
+  const saving = busy === 'save-assessment'
   const [form, setForm] = useState(EMPTY)
   const [concernContext, setConcernContext] = useState(null)
   const [suggestedLanguage, setSuggestedLanguage] = useState('')
   const [suggestedSeverity, setSuggestedSeverity] = useState('')
   const [hasSavedAssessment, setHasSavedAssessment] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -107,22 +110,16 @@ const AssessmentSection = ({ concernId, onChanged }) => {
     setSuggestedSeverity(draft.suggestedSeverity)
   }
 
-  const save = async () => {
-    setSaving(true)
-    try {
-      await saveAssessment(concernId, {
-        ...form,
-        immediateDangerIndicators: form.immediateDangerIndicators.split(',').map(item => item.trim()).filter(Boolean),
-        responseDueAt: form.responseDueAt || null,
-      })
-      showToast('Structured assessment saved.', 'success')
-      onChanged?.()
-    } catch (error) {
-      showToast(errorMessage(error, 'Unable to save assessment.'), 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
+  // The form stays as typed after saving; the panel's reload updates the
+  // next-step banner.
+  const save = () => run(
+    caseActions.saveAssessment({
+      ...form,
+      immediateDangerIndicators: form.immediateDangerIndicators.split(',').map(item => item.trim()).filter(Boolean),
+      responseDueAt: form.responseDueAt || null,
+    }),
+    { success: 'Structured assessment saved.', error: 'Unable to save assessment.' },
+  ).then(() => setHasSavedAssessment(true), () => {})
 
   if (loading) return <section className="rounded-xl border border-gray-200 p-4 text-sm text-gray-500">Loading assessment...</section>
 

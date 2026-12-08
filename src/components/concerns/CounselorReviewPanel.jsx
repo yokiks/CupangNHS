@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorMessage } from '../../lib/supabase'
 import { openConcernAttachment } from '../../lib/concerns'
-import { caseActions, studentLanguage as detectStudentLanguage } from '../../lib/caseWorkspace'
+import { caseActions } from '../../lib/caseWorkspace'
 import { CaseProvider, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
@@ -48,7 +48,6 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
   const saving = busy === 'save-report'
   const acknowledgingAlert = busy === 'acknowledge-alert'
   const [initialAction, setInitialAction] = useState('')
-  const [workflowRefreshKey, setWorkflowRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState('overview')
   const [messagesSeen, setMessagesSeen] = useState(false)
   useEffect(() => { if (activeTab === 'messages') setMessagesSeen(true) }, [activeTab])
@@ -109,7 +108,6 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
   // Sections that don't save through run() yet report changes here; reloading
   // the case keeps the next-step banner up to date.
   const handleWorkflowChanged = () => {
-    setWorkflowRefreshKey(key => key + 1)
     reload().catch(() => {})
     onChanged?.()
   }
@@ -188,7 +186,6 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
 
   const { concern, student, statusHistory, files, involvedStudents, urgentAlert } = data
   const intakeDetails = concern.intakeDetails
-  const studentLanguage = detectStudentLanguage(data)
   const workflowSteps = [
     ['overview', '1', 'Review intake'],
     ['assessment', '2', 'Assess and classify'],
@@ -443,10 +440,7 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
             onChanged={handleWorkflowChanged}
           />
 
-          <AssessmentSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <AssessmentSection />
 
           <SpecialClassificationSection
             concernId={concernId}
@@ -455,7 +449,6 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
 
           <ApplicableProceduresSection
             concernId={concernId}
-            refreshKey={workflowRefreshKey}
             onChanged={handleWorkflowChanged}
           />
 
@@ -475,20 +468,11 @@ const ReviewPanel = ({ onClose, onPrint, onChanged, unreadMessages = 0 }) => {
           {activeTab === 'messages' && <MessageThread concernId={concernId} isCounselor />}
 
           {activeTab === 'followup' && <>
-          <FollowUpSection
-            concernId={concernId}
-            onChanged={handleWorkflowChanged}
-          />
+          <FollowUpSection />
           </>}
 
           {activeTab === 'closure' && <>
-          <CaseDispositionSection
-            concernId={concernId}
-            refreshKey={workflowRefreshKey}
-            onChanged={handleWorkflowChanged}
-            onNavigate={setActiveTab}
-            studentLanguage={studentLanguage}
-          />
+          <CaseDispositionSection onNavigate={setActiveTab} />
 
           {/* Section III: Status Timeline */}
           <section>
