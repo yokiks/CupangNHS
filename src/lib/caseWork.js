@@ -33,20 +33,8 @@ export const listCaseQueue = (filters = {}) => rpc('list_case_queue', {
 export const updateConcernStatus = (concernId, status) =>
   rpc('update_concern_status', { p_concern_id: concernId, p_status: status })
 
-export const getCaseReport = concernId => rpc('get_case_report', { p_concern_id: concernId })
-
-export const saveCaseReport = (concernId, { adminNotes, findings, recommendations, closingRemarks, followUpRequired }) =>
-  rpc('save_case_report', {
-    p_concern_id: concernId,
-    p_admin_notes: orNull(adminNotes),
-    p_findings: orNull(findings),
-    p_recommendations: orNull(recommendations),
-    p_closing_remarks: orNull(closingRemarks),
-    p_follow_up_required: Boolean(followUpRequired),
-  })
-
-export const acknowledgeUrgentAlert = (alertId, initialAction) =>
-  rpc('acknowledge_urgent_alert', { p_alert_id: alertId, p_initial_action: initialAction })
+// The case report, saving it and acknowledging the urgent alert are in
+// lib/caseWorkspace, which the counselor's review panel uses.
 
 export const generateConcernReport = ({ startDate, endDate, status, category } = {}) =>
   rpc('generate_concern_report', {

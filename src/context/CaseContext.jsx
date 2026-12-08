@@ -1,0 +1,50 @@
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { supabase } from '../lib/supabase'
+import { createCaseWorkspace } from '../lib/caseWorkspace'
+import { useToast } from './ToastContext'
+
+// One open case for the counselor's review panel. See
+// docs/architecture/2026-12-08-case-workspace-module.md.
+const CaseContext = createContext(null)
+
+const emitWindowEvent = (name) => window.dispatchEvent(new CustomEvent(name))
+
+// Loads the case when concernId changes, and only then: a re-render of the
+// parent (a new onClose function, say) does not reload it.
+export const CaseProvider = ({ concernId, children }) => {
+  const { showToast } = useToast()
+  const workspace = useMemo(
+    () => createCaseWorkspace({ db: supabase, concernId, toast: showToast, emit: emitWindowEvent }),
+    // showToast is stable (useCallback in ToastProvider).
+    [concernId, showToast]
+  )
+
+  useEffect(() => {
+    workspace.reload().catch(() => {})
+  }, [workspace])
+
+  return <CaseContext.Provider value={workspace}>{children}</CaseContext.Provider>
+}
+
+// {
+//   concernId,
+//   caseData       the get_case_report result, or null until it loads
+//   nextStep       { key, title, detail }
+//   closureReview  the last closure-review result; cleared on every run
+//   run(action, { success, error })  saves, reloads, sends the refresh
+//                  events and shows the toast; returns the result, rethrows
+//   busy           the key of the running action, or null
+//   reload()
+//   loading, error
+// }
+export const useCase = () => {
+  const workspace = useContext(CaseContext)
+  if (!workspace) throw new Error('useCase must be used within a CaseProvider')
+  const state = useSyncExternalStore(workspace.subscribe, workspace.getState)
+  return {
+    ...state,
+    concernId: workspace.concernId,
+    run: workspace.run,
+    reload: workspace.reload,
+  }
+}
