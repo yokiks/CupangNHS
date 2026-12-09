@@ -3,10 +3,10 @@ import { getCaseFollowUps } from '../../lib/caseWork'
 import { caseActions } from '../../lib/caseWorkspace'
 import { useAssignees, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
-import { useFormDialog, toLocalInputValue } from '../FormDialog'
+import { useFormDialog } from '../FormDialog'
+import { humanize, toLocalInput } from '../../utils/concernVocabulary'
 
 const emptyForm = { assignedOwnerId: '', dueAt: '', contactType: 'Guidance session', nextAction: '', studentVisible: false, studentNote: '' }
-const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 
 const FollowUpSection = () => {
   const { showToast } = useToast()
@@ -67,7 +67,7 @@ const FollowUpSection = () => {
       tone: status === 'scheduled' ? 'primary' : 'danger',
       fields: [
         ...ownerField,
-        ...(status === 'scheduled' || !item.dueAt ? [{ name: 'dueAt', label: status === 'scheduled' ? 'New date and time' : 'Date and time', type: 'datetime-local', required: true, defaultValue: toLocalInputValue(item.dueAt) }] : []),
+        ...(status === 'scheduled' || !item.dueAt ? [{ name: 'dueAt', label: status === 'scheduled' ? 'New date and time' : 'Date and time', type: 'datetime-local', required: true, defaultValue: toLocalInput(item.dueAt) }] : []),
         { name: 'reason', label: copy.reason, type: 'textarea', required: true },
         ...(status === 'scheduled' && item.studentVisible ? [{ name: 'studentNote', label: 'Appointment note for the student', type: 'textarea', required: true, defaultValue: item.studentNote || '' }] : []),
       ],
@@ -94,7 +94,7 @@ const FollowUpSection = () => {
     </div>
     <button disabled={busy === 'schedule-follow-up' || !form.assignedOwnerId || !form.dueAt || !form.contactType.trim() || !form.nextAction.trim() || (form.studentVisible && !form.studentNote.trim())} onClick={schedule} className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Schedule follow-up</button>
     <div className="mt-4 space-y-2">{followUps.map(item => <article key={item.id} className={`rounded-xl border p-3 text-sm ${item.dueState === 'overdue' ? 'border-red-300 bg-red-50' : item.legacyRequirement ? 'border-amber-300 bg-amber-50' : 'bg-white'}`}>
-      <div className="flex flex-wrap justify-between gap-2"><strong>{item.contactType || 'Unscheduled legacy requirement'}</strong><span className="font-bold">{label(item.dueState)}</span></div>
+      <div className="flex flex-wrap justify-between gap-2"><strong>{item.contactType || 'Unscheduled legacy requirement'}</strong><span className="font-bold">{humanize(item.dueState)}</span></div>
       <p className="text-xs text-gray-600">Owner: {item.assignedOwnerName || 'Needs assignment'} · Due: {item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Needs scheduling'}</p>
       {item.studentVisible && item.studentResponse === 'confirmed' && <p className="mt-1 text-xs font-bold text-green-700">✓ Student confirmed attendance{item.studentRespondedAt ? ` (${new Date(item.studentRespondedAt).toLocaleString()})` : ''}</p>}
       {item.studentVisible && item.studentResponse === 'reschedule_requested' && <p className="mt-1 rounded-lg bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">Student requested a new schedule: “{item.studentResponseNote}”</p>}

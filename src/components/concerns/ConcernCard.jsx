@@ -1,13 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import Spinner from '../Spinner'
 
-import { STAGE_COLORS, displayStage, stageLabel } from '../../utils/caseStages'
-
-const SEVERITY_STYLES = {
-  general: 'bg-green-100 text-green-800',
-  moderate: 'bg-amber-100 text-amber-800',
-  high_risk: 'bg-red-600 text-white',
-}
+import { SEVERITY_STYLES, STAGE_COLORS, displayStage, severityLabel, stageLabel } from '../../utils/concernVocabulary'
 
 const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore, onViewReport, isUpdating, isDeleting, isRestoring }) => {
   const isDeleted = concern.recordState === 'archived' || concern.status === 'deleted'
@@ -49,7 +43,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
           {isCounselor && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${concern.assessment ? SEVERITY_STYLES[concern.assessment.severity] : 'bg-gray-100 text-gray-700'}`}>
-                {concern.assessment ? concern.assessment.severity.replaceAll('_', ' ') : 'Unassessed'}
+                {concern.assessment ? severityLabel(concern.assessment.severity) : 'Unassessed'}
               </span>
               {(concern.classifications || []).map(item => <span key={item.key} className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-800">{item.label}</span>)}
             </div>

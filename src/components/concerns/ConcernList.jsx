@@ -7,8 +7,9 @@ import ConcernFilters from './ConcernFilters'
 import ConcernCard from './ConcernCard'
 import Pagination from '../Pagination'
 import FollowUpQueue from './FollowUpQueue'
-import { displayStage, isFinalStage } from '../../utils/caseStages'
+import { displayStage, isFinalStage } from '../../utils/concernVocabulary'
 import { listMyConcerns } from '../../lib/concerns'
+import { accountStatusLabel } from '../../lib/accounts'
 import { errorMessage } from '../../lib/supabase'
 import { useAnnounce, useLiveTopic } from '../../context/LiveUpdatesContext'
 import { archiveConcern, getFlaggedStudents, listCaseQueue, listSchoolYears, unarchiveConcern, updateConcernStatus } from '../../lib/caseWork'
@@ -213,10 +214,6 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
     ? 'Student Concern Activity'
     : 'Historical Concern Activity'
 
-  const formatAccountStatus = (status) => String(status || '')
-    .replaceAll('_', ' ')
-    .replace(/\b\w/g, letter => letter.toUpperCase())
-
   const pagedConcerns = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE
     return filteredConcerns.slice(start, start + PAGE_SIZE)
@@ -393,7 +390,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
                         <span>
                           <span className="block font-medium">{student.firstName} {student.lastName}</span>
                           {student.accountStatus && student.accountStatus !== 'active' && (
-                            <span className="block text-xs text-gray-600">{formatAccountStatus(student.accountStatus)}</span>
+                            <span className="block text-xs text-gray-600">{accountStatusLabel(student.accountStatus)}</span>
                           )}
                         </span>
                         <span className="ml-2 text-right">

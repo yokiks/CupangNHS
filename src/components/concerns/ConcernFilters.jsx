@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { listAssignableUsers, listSpecialClassifications } from '../../lib/caseWork'
 import { fetchCategoryCatalog } from '../../lib/concerns'
 
-import { STAGE_LABELS } from '../../utils/caseStages'
+import { SEVERITIES, STAGE_LABELS, severityLabel } from '../../utils/concernVocabulary'
 
 const STATUS_FILTER_LABELS = {
   pending: 'New (not yet opened)',
@@ -99,7 +99,7 @@ const ConcernFilters = ({
     searchQuery.trim() && ['Search', searchQuery, () => onSearchChange('')],
     statusFilter !== 'all' && ['Stage', STATUS_FILTER_LABELS[statusFilter] || statusFilter, () => onStatusChange('all')],
     categoryFilter !== 'all' && ['Category', categories.find(item => item.key === categoryFilter)?.label || categoryFilter, () => onCategoryChange('all')],
-    isCounselor && severityFilter !== 'all' && ['Severity', severityFilter === 'high_risk' ? 'High-risk' : severityFilter, () => onSeverityChange('all')],
+    isCounselor && severityFilter !== 'all' && ['Severity', severityLabel(severityFilter), () => onSeverityChange('all')],
     isCounselor && classificationFilter !== 'all' && ['Classification', classifications.find(item => item.key === classificationFilter)?.label || classificationFilter, () => onClassificationChange('all')],
     isCounselor && assigneeFilter !== 'all' && ['Assignee', assignees.find(item => String(item.id) === String(assigneeFilter)) ? `${assignees.find(item => String(item.id) === String(assigneeFilter)).firstName} ${assignees.find(item => String(item.id) === String(assigneeFilter)).lastName}` : assigneeFilter, () => onAssigneeChange('all')],
     isCounselor && dueStatusFilter !== 'all' && ['Deadline', dueStatusFilter.replaceAll('_', ' '), () => onDueStatusChange('all')],
@@ -205,9 +205,7 @@ const ConcernFilters = ({
             <select value={severityFilter} onChange={e => onSeverityChange(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
               <option value="all">All severities</option>
               <option value="unassessed">Unassessed</option>
-              <option value="general">General</option>
-              <option value="moderate">Moderate</option>
-              <option value="high_risk">High-Risk</option>
+              {SEVERITIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </div>
           <div>

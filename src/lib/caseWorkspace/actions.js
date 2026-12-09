@@ -2,6 +2,8 @@
 // see createCaseWorkspace. perform gets the workspace's rpc and concernId, so
 // the save goes through the same client as the case it reloads.
 
+import { fromLocalInput } from '../../utils/concernVocabulary'
+
 const orNull = (value) => (value === '' || value === undefined ? null : value)
 
 // The panel's report notes.
@@ -22,12 +24,6 @@ export const acknowledgeUrgentAlert = (alertId, initialAction) => ({
   perform: ({ rpc }) => rpc('acknowledge_urgent_alert', { p_alert_id: alertId, p_initial_action: initialAction }),
 })
 
-const isoOrNull = (value) => {
-  if (!value) return null
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toISOString()
-}
-
 // ---------------------------------------------------------------------------
 // Assessment
 // ---------------------------------------------------------------------------
@@ -42,7 +38,7 @@ export const saveAssessment = (form) => ({
     p_immediate_danger_indicators: form.immediateDangerIndicators || [],
     p_assessment_summary: form.assessmentSummary,
     p_confidentiality_level: orNull(form.confidentialityLevel),
-    p_response_due_at: isoOrNull(form.responseDueAt),
+    p_response_due_at: fromLocalInput(form.responseDueAt),
   }),
 })
 
@@ -57,7 +53,7 @@ export const scheduleFollowUp = (form) => ({
   perform: ({ rpc, concernId }) => rpc('create_follow_up', {
     p_concern_id: concernId,
     p_assigned_owner_id: orNull(form.assignedOwnerId),
-    p_due_at: isoOrNull(form.dueAt),
+    p_due_at: fromLocalInput(form.dueAt),
     p_contact_type: form.contactType,
     p_next_action: form.nextAction,
     p_student_visible: Boolean(form.studentVisible),
@@ -72,7 +68,7 @@ export const updateFollowUp = (followUpId, form) => ({
     p_concern_id: concernId,
     p_follow_up_id: followUpId,
     p_assigned_owner_id: orNull(form.assignedOwnerId),
-    p_due_at: isoOrNull(form.dueAt),
+    p_due_at: fromLocalInput(form.dueAt),
     p_status: form.status || 'scheduled',
     p_reason: form.reason,
     p_contact_type: orNull(form.contactType),
@@ -91,7 +87,7 @@ export const completeFollowUp = (followUpId, form) => ({
     p_progress_outcome: form.progressOutcome,
     p_remaining_risk: form.remainingRisk,
     p_next_action: form.nextAction,
-    p_next_follow_up_at: isoOrNull(form.nextFollowUpAt),
+    p_next_follow_up_at: fromLocalInput(form.nextFollowUpAt),
   }),
 })
 
@@ -181,7 +177,7 @@ export const grantCaseAccess = ({ userId, scopes, confidentialityCeiling, reason
     p_scopes: scopes,
     p_reason: reason,
     p_confidentiality_ceiling: confidentialityCeiling || null,
-    p_expires_at: isoOrNull(expiresAt),
+    p_expires_at: fromLocalInput(expiresAt),
   }),
 })
 

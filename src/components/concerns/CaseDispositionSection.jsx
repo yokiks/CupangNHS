@@ -4,6 +4,7 @@ import { caseActions, studentLanguage as detectStudentLanguage } from '../../lib
 import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
+import { humanize } from '../../utils/concernVocabulary'
 
 const emptyClosure = { closureReason: '', caseOutcome: '', interventionDisposition: '', referralDisposition: '', followUpDisposition: '', residualRisk: '', studentSafeSummary: '' }
 const routineClosureEnglish = {
@@ -24,7 +25,6 @@ const routineClosureTagalog = {
   residualRisk: 'Walang kilalang natitirang panganib na nangangailangan ng patuloy na case management.',
   studentSafeSummary: 'Nasuri ng Guidance Office ang iyong concern. Nakumpleto na ang case review. Makipag-ugnayan sa Guidance Office kung kailangan mo pa ng suporta.',
 }
-const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 
 const CaseDispositionSection = ({ onNavigate }) => {
   const { showToast } = useToast()
@@ -142,7 +142,7 @@ const CaseDispositionSection = ({ onNavigate }) => {
   const completedCount = readinessItems.length - checklist.length
 
   return <section className="space-y-4 rounded-xl border border-gray-300 bg-gray-50 p-4">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold text-gray-950">Closure, withdrawal, reopening, and records archive</h3><p className="text-xs text-gray-600">Lifecycle outcome and records archive are separate states.</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-gray-200 px-3 py-1 text-xs font-bold">{label(data.lifecycleStage)}</span><span className="rounded-full bg-gray-200 px-3 py-1 text-xs font-bold">Records: {label(data.recordState)}</span></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold text-gray-950">Closure, withdrawal, reopening, and records archive</h3><p className="text-xs text-gray-600">Lifecycle outcome and records archive are separate states.</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-gray-200 px-3 py-1 text-xs font-bold">{humanize(data.lifecycleStage)}</span><span className="rounded-full bg-gray-200 px-3 py-1 text-xs font-bold">Records: {humanize(data.recordState)}</span></div></div>
     {data.legacyResolutionReviewRequired && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><b>Legacy resolved case:</b> This record has no controlled closure data. Reopen and complete the closure workflow before archival.</div>}
 
     {data.withdrawalRequests?.some(item => item.decision === 'pending') && <div className="rounded-lg border border-violet-200 bg-white p-3"><h4 className="font-bold text-violet-900">Pending withdrawal request</h4>{data.withdrawalRequests.filter(item => item.decision === 'pending').map(item => <div key={item.id} className="mt-2 text-sm"><p>{item.reason}</p><div className="mt-2 flex flex-wrap gap-2"><button disabled={busy === `withdrawal-${item.id}`} onClick={() => decide(item.id, 'approved')} className="rounded-lg bg-violet-700 px-3 py-1 text-xs font-bold text-white">Approve</button><button disabled={busy === `withdrawal-${item.id}`} onClick={() => decide(item.id, 'rejected')} className="rounded-lg border px-3 py-1 text-xs font-bold">Reject</button></div></div>)}</div>}
@@ -155,7 +155,7 @@ const CaseDispositionSection = ({ onNavigate }) => {
     {data.recordState === 'archived' && <button disabled={busy === 'unarchive-case'} onClick={unarchive} className="rounded-lg bg-gray-800 px-4 py-2 text-sm font-bold text-white">Return from records archive</button>}
 
     {data.closures?.length > 0 && <details className="rounded-xl border bg-white p-3 text-sm"><summary className="cursor-pointer font-bold">Closure history ({data.closures.length})</summary>{data.closures.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p><b>Outcome:</b> {item.caseOutcome}</p><p><b>Residual risk:</b> {item.residualRisk}</p><p><b>Student summary:</b> {item.studentSafeSummary}</p><p className="text-xs text-gray-500">{new Date(item.closedAt).toLocaleString()} by {item.closedByName}</p></div>)}</details>}
-    {data.reopenings?.length > 0 && <details className="rounded-xl border bg-white p-3 text-sm"><summary className="cursor-pointer font-bold">Reopening history ({data.reopenings.length})</summary>{data.reopenings.map(item => <p key={item.id} className="mt-2">{label(item.fromStage)} → {label(item.targetStage)} — {item.reason}</p>)}</details>}
+    {data.reopenings?.length > 0 && <details className="rounded-xl border bg-white p-3 text-sm"><summary className="cursor-pointer font-bold">Reopening history ({data.reopenings.length})</summary>{data.reopenings.map(item => <p key={item.id} className="mt-2">{humanize(item.fromStage)} → {humanize(item.targetStage)} — {item.reason}</p>)}</details>}
   </section>
 }
 

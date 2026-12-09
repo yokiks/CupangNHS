@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { errorMessage } from '../../lib/supabase'
-import { checkConcernFiles, fetchCategoryCatalog, searchStudents, submitConcern } from '../../lib/concerns'
+import { CONCERN_FILE_ACCEPT, checkConcernFiles, fetchCategoryCatalog, searchStudents, submitConcern } from '../../lib/concerns'
 import { useToast } from '../../context/ToastContext'
 import Spinner from '../Spinner'
 import ConcernCategorySelector from './ConcernCategorySelector'
@@ -352,7 +352,7 @@ const ConcernForm = ({ onSubmitted }) => {
             multiple
             onChange={handleFileChange}
             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            accept="image/*,.pdf,.doc,.docx"
+            accept={CONCERN_FILE_ACCEPT}
           />
           {formData.files.length > 0 && (
             <div className="mt-2 text-sm text-gray-600">

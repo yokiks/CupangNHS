@@ -3,7 +3,7 @@ import { getAssessment } from '../../lib/caseWork'
 import { caseActions, studentLanguage } from '../../lib/caseWorkspace'
 import { useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
-import { toLocalInputValue } from '../FormDialog'
+import { SEVERITIES, severityLabel, toLocalInput } from '../../utils/concernVocabulary'
 
 const EMPTY = {
   severity: '',
@@ -15,8 +15,6 @@ const EMPTY = {
   responseDueAt: '',
 }
 
-// datetime-local inputs take local time; toISOString() would show UTC.
-const toLocalInput = toLocalInputValue
 
 const CATEGORY_LABELS = {
   academic: 'academic', behavioral: 'behavioral', general: 'general', safety: 'safety', other: 'other',
@@ -129,14 +127,12 @@ const AssessmentSection = () => {
       <p className="mt-1 text-xs text-indigo-800">The system prepares a draft from the report and safety answers. Confirm or change the recommendation using your professional judgment.</p>
       {concernContext && !hasSavedAssessment && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-white p-3"><div><p className="text-sm font-semibold text-indigo-900">Suggested assessment prepared</p><p className="text-xs text-gray-600">Review or regenerate the draft and severity recommendation before saving. The counselor remains responsible for the final decision.</p></div><button type="button" onClick={applySuggestedDraft} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-800">Regenerate draft</button></div>}
       {suggestedLanguage && <p className="mt-2 text-xs font-semibold text-indigo-700">Suggested draft language: {suggestedLanguage}. Review the student&apos;s original wording before saving.</p>}
-      {suggestedSeverity && !hasSavedAssessment && <p className="mt-1 text-xs font-semibold text-amber-700">Suggested severity: {suggestedSeverity === 'high_risk' ? 'High-Risk' : suggestedSeverity[0].toUpperCase() + suggestedSeverity.slice(1)}. Confirm or change this before saving.</p>}
+      {suggestedSeverity && !hasSavedAssessment && <p className="mt-1 text-xs font-semibold text-amber-700">Suggested severity: {severityLabel(suggestedSeverity)}. Confirm or change this before saving.</p>}
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="text-sm font-semibold text-gray-700">Severity *
           <select value={form.severity} onChange={e => setForm({ ...form, severity: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
             <option value="">Select severity</option>
-            <option value="general">General</option>
-            <option value="moderate">Moderate</option>
-            <option value="high_risk">High-Risk</option>
+            {SEVERITIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </label>
         <label className="text-sm font-semibold text-gray-700">Confidentiality level *
