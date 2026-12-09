@@ -9,12 +9,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
  *     title: 'Reopen case',
  *     fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }],
  *     submitLabel: 'Reopen',
- *     onSubmit: values => axios.post(url, values),   // optional
+ *     onSubmit: values => caseActions.reopenCase(values),   // optional
  *   })
  *
  * openDialog resolves to the submitted values, or null when cancelled. When
- * onSubmit is given, the dialog stays open and shows the server's error message
- * if the request fails, so nothing the counselor typed is lost.
+ * onSubmit is given, the dialog stays open and shows the thrown error's message
+ * if it fails, so nothing the counselor typed is lost.
  */
 
 const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200'
@@ -49,7 +49,7 @@ const FormDialog = ({ title, description, fields = [], submitLabel = 'Save', can
       try {
         await onSubmit(trimmed)
       } catch (err) {
-        setError(err?.response?.data?.message || err?.message || 'Something went wrong. Please try again.')
+        setError(err?.message || 'Something went wrong. Please try again.')
         setSubmitting(false)
         return
       }

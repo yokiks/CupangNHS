@@ -17,7 +17,7 @@ A modern, responsive web application for managing student concerns at Cupang Nat
 - React 18
 - React Router
 - Tailwind CSS
-- Axios
+- Supabase (`@supabase/supabase-js`)
 
 ### Backend
 - Node.js
@@ -65,23 +65,14 @@ You don't need to create tables. The backend runs the Knex migrations in `server
 
 4. **Start the development servers:**
 
-Option 1: Run both frontend and backend together
 ```bash
-npm run dev:all
-```
-
-Option 2: Run separately
-```bash
-# Terminal 1 - Frontend
 npm run dev
-
-# Terminal 2 - Backend
-npm run server
 ```
+
+The frontend talks to Supabase only (settings in `.env`, see `.env.example`). The old Express backend no longer serves the app; to run it on its own, use `npm --prefix server start`.
 
 5. **Access the application:**
 - Frontend: http://localhost:3000
-- Backend API: http://localhost:5000
 
 ## Project Structure
 
