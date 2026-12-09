@@ -2,9 +2,12 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorMessage } from '../../lib/supabase'
 import { openConcernAttachment } from '../../lib/concerns'
+import { recordCaseClientEvent } from '../../lib/governance'
 import { caseActions } from '../../lib/caseWorkspace'
 import { CaseProvider, useCase } from '../../context/CaseContext'
 import { useToast } from '../../context/ToastContext'
+import { useAuth } from '../../context/AuthContext'
+import { openPrintableReport } from './ConcernReport'
 import Spinner from '../Spinner'
 import AssessmentSection from './AssessmentSection'
 import AssignmentSection from './AssignmentSection'
@@ -41,9 +44,10 @@ const CounselorReviewPanel = ({ concernId, ...props }) => (
   </CaseProvider>
 )
 
-const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
+const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const { user } = useAuth()
   const { concernId, caseData: data, nextStep, error: loadError, busy, run, reload } = useCase()
   const saving = busy === 'save-report'
   const acknowledgingAlert = busy === 'acknowledge-alert'
@@ -140,17 +144,18 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
     { success: 'Report saved successfully!', error: 'Failed to save report. Please try again.' },
   ).catch(() => {})
 
-  const handlePrintReport = () => {
-    onPrint?.({
-      ...data,
-      report: {
-        adminNotes,
-        findings,
-        recommendations,
-        closingRemarks,
-        followUpRequired,
-      },
-    })
+  // Printing is audited: the report only opens once its case_print event is recorded.
+  const handlePrintReport = async () => {
+    try {
+      await recordCaseClientEvent(data.concern.id, 'case_print')
+    } catch {
+      showToast('The report could not be opened because its audit event was not recorded.', 'error')
+      return
+    }
+    const report = { ...data, report: { adminNotes, findings, recommendations, closingRemarks, followUpRequired } }
+    if (!openPrintableReport(report, `${user?.firstName || ''} ${user?.lastName || ''}`)) {
+      showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
+    }
   }
 
   const handleAcknowledgeAlert = () => {

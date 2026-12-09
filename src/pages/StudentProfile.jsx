@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { accounts, accountStatusLabel, gradeNumber } from '../lib/accounts'
-import StudentConcernDetail from '../components/concerns/StudentConcernDetail'
+import CounselorReviewPanel from '../components/concerns/CounselorReviewPanel'
 import EnrollmentValidationHistory from '../components/registrations/EnrollmentValidationHistory'
 import { useToast } from '../context/ToastContext'
 import { useFormDialog } from '../components/FormDialog'
@@ -51,6 +51,19 @@ const StudentProfile = () => {
   useEffect(() => {
     fetchProfile()
   }, [id, navigate])
+
+  // Closing the case panel reloads the list quietly, so a stage changed in
+  // the panel shows here without the full-page spinner. The panel's student
+  // links close it and then navigate, so drop a reload for a profile we left.
+  const currentId = useRef(id)
+  useEffect(() => { currentId.current = id }, [id])
+  const handleCloseConcern = () => {
+    setSelectedConcernId(null)
+    const closedOn = id
+    accounts.getStudentProfile(closedOn)
+      .then(profile => { if (currentId.current === closedOn) setData(profile) })
+      .catch(() => {})
+  }
 
   const handleAllowRevalidationSubmission = async () => {
     const confirmed = await openDialog({ title: 'Allow revalidation submission?', description: 'The student will be able to submit their enrollment revalidation.', submitLabel: 'Allow' })
@@ -290,7 +303,7 @@ const StudentProfile = () => {
               <p className="text-center text-gray-500 py-8">No concerns found for this filter.</p>
             ) : (
               <>
-                <p className="text-sm text-gray-600 mb-4">Click a report to view the summarized concern details.</p>
+                <p className="text-sm text-gray-600 mb-4">Click a concern to open its case.</p>
                 <div className="space-y-3">
                   {filtered.map(c => (
                     <button
@@ -320,7 +333,7 @@ const StudentProfile = () => {
           </div>
         </div>
         {selectedConcernId && (
-          <StudentConcernDetail concernId={selectedConcernId} onClose={() => setSelectedConcernId(null)} />
+          <CounselorReviewPanel concernId={selectedConcernId} onClose={handleCloseConcern} />
         )}
 
         {showPhotoModal && (
