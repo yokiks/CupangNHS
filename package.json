@@ -10,6 +10,7 @@
     "test:integration": "npm --prefix server run test",
     "test:e2e": "npx playwright test",
     "uat:pdf": "node scripts/build-uat-pdf.mjs",
+    "uat:pdf:final": "node scripts/build-uat-final.mjs",
     "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build",
     "test:db": "node supabase/tests/rls-check.mjs",
     "test:unit": "vitest run"
