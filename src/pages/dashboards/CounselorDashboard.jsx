@@ -7,9 +7,8 @@ import CounselorReviewPanel from '../../components/concerns/CounselorReviewPanel
 import PendingRegistrations from '../../components/registrations/PendingRegistrations'
 import RevalidationReview from '../../components/registrations/RevalidationReview'
 import StudentAccountManager from '../../components/registrations/StudentAccountManager'
-import { openPrintableReport, openOverallReport } from '../../components/concerns/ConcernReport'
+import { openOverallReport } from '../../components/concerns/ConcernReport'
 import { generateConcernReport, updateConcernStatus } from '../../lib/caseWork'
-import { recordCaseClientEvent } from '../../lib/governance'
 import DashboardHeading from './DashboardHeading'
 
 const CounselorDashboard = () => {
@@ -55,18 +54,6 @@ const CounselorDashboard = () => {
       setGeneratingReport(false)
     }
   }, [showToast])
-
-  const handlePrintReport = useCallback(async (data) => {
-    try {
-      await recordCaseClientEvent(data.concern.id, 'case_print')
-    } catch {
-      showToast('The report could not be opened because its audit event was not recorded.', 'error')
-      return
-    }
-    if (!openPrintableReport(data, `${user?.firstName || ''} ${user?.lastName || ''}`)) {
-      showToast('The report window was blocked. Allow pop-ups for this site and try again.', 'error')
-    }
-  }, [showToast, user])
 
   return (
     <>
@@ -118,7 +105,6 @@ const CounselorDashboard = () => {
           concernId={reviewConcernId}
           unreadMessages={reviewUnreadMessages}
           onClose={handleCloseCounselorReview}
-          onPrint={handlePrintReport}
         />
       )}
     </>
