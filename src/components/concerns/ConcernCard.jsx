@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { Mail } from 'lucide-react'
 import Spinner from '../Spinner'
 
 import { SEVERITY_STYLES, STAGE_COLORS, displayStage, severityLabel, stageLabel } from '../../utils/concernVocabulary'
@@ -28,7 +29,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
           <h3 className="break-words text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
           {concern.unreadMessages > 0 && (
             <span className="mb-2 mr-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white" aria-label={`${concern.unreadMessages} new message${concern.unreadMessages > 1 ? 's' : ''}`}>
-              ✉ {concern.unreadMessages} new message{concern.unreadMessages > 1 ? 's' : ''}
+              <Mail className="h-3.5 w-3.5" aria-hidden="true" /> {concern.unreadMessages} new message{concern.unreadMessages > 1 ? 's' : ''}
             </span>
           )}
           {isCounselor && concern.immediateActionRequired && (
