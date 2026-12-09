@@ -13,5 +13,9 @@
     // Only build files go through worker/index.js, which answers a missing
     // one with 404 instead of index.html.
     "run_worker_first": ["/assets/*"]
-  }
+  },
+  // Branches other than main are deployed by Cloudflare with
+  // `npx wrangler preview`, which refuses to run without this block. It can
+  // stay empty: the settings above apply to previews too.
+  "previews": {}
 }
