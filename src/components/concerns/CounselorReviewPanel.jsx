@@ -189,7 +189,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white shadow-2xl w-full max-w-4xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white shadow-2xl w-full max-w-4xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-200 p-4 sm:p-6 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center z-10">
           <div className="min-w-0">
@@ -232,7 +232,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
                 This alert was triggered by the student&apos;s intake answers. It does not determine severity, diagnosis, or a final professional classification.
               </p>
               {urgentAlert.acknowledged ? (
-                <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
+                <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3 text-sm">
                   <p><span className="font-semibold">Initial action:</span> {urgentAlert.initialAction}</p>
                   <p className="mt-1 text-xs text-gray-600">
                     Acknowledged {urgentAlert.acknowledgedAt ? new Date(urgentAlert.acknowledgedAt).toLocaleString() : ''}
@@ -276,12 +276,12 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
             </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Recommended next step">
+          <section className="rounded-xl border border-gray-200 bg-gray-50 p-4" aria-label="Recommended next step">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Recommended next step</p>
-                <h3 className="mt-1 text-base font-bold text-slate-900">{nextStep.title}</h3>
-                <p className="mt-1 text-sm text-slate-600">{nextStep.detail}</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Recommended next step</p>
+                <h3 className="mt-1 text-base font-bold text-gray-900">{nextStep.title}</h3>
+                <p className="mt-1 text-sm text-gray-600">{nextStep.detail}</p>
               </div>
               <button type="button" onClick={() => setActiveTab(nextStep.key)} className="shrink-0 rounded-lg bg-primary-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-800">Open {nextStep.key === 'overview' ? 'overview' : nextStep.key}</button>
             </div>
@@ -374,7 +374,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
               )}
               <div>
                 <span className="font-semibold text-primary-700 block mb-1">Description:</span>
-                <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">
+                <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 whitespace-pre-wrap">
                   {concern.description}
                 </div>
               </div>
@@ -389,7 +389,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
                       type="button"
                       key={f.id}
                       onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to open the file.'), 'error'))}
-                      className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded"
+                      className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded-lg"
                     >
                       {f.name} ({(f.size / 1024).toFixed(1)} KB)
                     </button>
@@ -407,7 +407,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
                 <div><span className="font-semibold text-amber-800">Location:</span> {intakeDetails.incidentLocation || 'Not provided'}</div>
               </div>
               {intakeDetails.additionalInformation && (
-                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm whitespace-pre-wrap">
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm whitespace-pre-wrap">
                   <span className="font-semibold text-amber-900">Additional information:</span><br />
                   {intakeDetails.additionalInformation}
                 </div>

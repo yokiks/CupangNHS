@@ -39,7 +39,7 @@ const Home = () => {
 
         {/* Tagline Section with Icon */}
         <div className="text-center mb-16 md:mb-20 animate-fade-in-up max-w-4xl mx-auto">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-500 to-primary-700 rounded-2xl shadow-xl mb-6 transform hover:rotate-12 transition-transform duration-300">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl shadow-xl mb-6 transform hover:rotate-12 transition-transform duration-300">
             <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
             </svg>
@@ -57,7 +57,7 @@ const Home = () => {
         <div className="flex flex-col sm:flex-row gap-6 justify-center items-center mb-20 md:mb-24 animate-fade-in-up-delay max-w-3xl mx-auto">
           <Link 
             to="/about"
-            className="group relative w-full sm:w-auto overflow-hidden rounded-2xl shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2"
+            className="group relative w-full sm:w-auto overflow-hidden rounded-lg shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2"
           >
             <div className="absolute inset-0 bg-gradient-to-r from-primary-600 to-primary-700"></div>
             <div className="relative px-10 py-6 flex items-center justify-center space-x-3">
@@ -70,7 +70,7 @@ const Home = () => {
 
           <Link 
             to="/concerns"
-            className="group relative w-full sm:w-auto overflow-hidden rounded-2xl shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2"
+            className="group relative w-full sm:w-auto overflow-hidden rounded-lg shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2"
           >
             <div className="absolute inset-0 bg-gradient-to-r from-primary-700 to-primary-800"></div>
             <div className="relative px-10 py-6 flex items-center justify-center space-x-3">
@@ -84,7 +84,7 @@ const Home = () => {
 
         {/* Contact Section - Ultra Professional Design */}
         <div className="max-w-5xl mx-auto animate-fade-in-up-delay-2">
-          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-2xl shadow-2xl overflow-hidden">
             {/* Decorative Elements */}
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary-200 rounded-full -mr-32 -mt-32 opacity-20"></div>
             <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-300 rounded-full -ml-24 -mb-24 opacity-20"></div>
@@ -92,7 +92,7 @@ const Home = () => {
             <div className="relative p-8 md:p-12 lg:p-16">
               {/* Header */}
               <div className="text-center mb-12">
-                <div className="inline-flex items-center justify-center w-16 h-16 bg-primary-600 rounded-2xl shadow-xl mb-6">
+                <div className="inline-flex items-center justify-center w-16 h-16 bg-primary-600 rounded-xl shadow-xl mb-6">
                   <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                   </svg>
@@ -116,7 +116,7 @@ const Home = () => {
                   <div className="flex flex-col items-center text-center">
                     <div className="relative mb-6">
                       <div className="absolute inset-0 bg-blue-200 rounded-full blur-xl opacity-50 group-hover:opacity-70 transition-opacity"></div>
-                      <div className="relative w-20 h-20 bg-gradient-to-br from-blue-100 to-blue-200 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
+                      <div className="relative w-20 h-20 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
                         <img 
                           src="/images/messenger.png" 
                           alt="Messenger" 
@@ -148,7 +148,7 @@ const Home = () => {
                   <div className="flex flex-col items-center text-center">
                     <div className="relative mb-6">
                       <div className="absolute inset-0 bg-red-200 rounded-full blur-xl opacity-50 group-hover:opacity-70 transition-opacity"></div>
-                      <div className="relative w-20 h-20 bg-gradient-to-br from-red-100 to-red-200 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
+                      <div className="relative w-20 h-20 bg-gradient-to-br from-red-100 to-red-200 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
                         <img 
                           src="/images/gmail.png" 
                           alt="Email" 
@@ -179,7 +179,7 @@ const Home = () => {
                   <div className="flex flex-col items-center text-center">
                     <div className="relative mb-6">
                       <div className="absolute inset-0 bg-green-200 rounded-full blur-xl opacity-50 group-hover:opacity-70 transition-opacity"></div>
-                      <div className="relative w-20 h-20 bg-gradient-to-br from-green-100 to-green-200 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
+                      <div className="relative w-20 h-20 bg-gradient-to-br from-green-100 to-green-200 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg">
                         <img 
                           src="/images/phone.png" 
                           alt="Phone" 

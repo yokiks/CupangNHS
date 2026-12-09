@@ -277,7 +277,7 @@ const SchoolYearManager = () => {
       <div className="panel">
         <h2 className="panel-title">Current School Year</h2>
         <p className="text-gray-600 mt-1">Only one school year can be active at a time.</p>
-        <div className="mt-4 rounded-2xl border border-primary-100 bg-primary-50 px-5 py-4">
+        <div className="mt-4 rounded-xl border border-primary-100 bg-primary-50 px-5 py-4">
           {loading ? (
             <p className="text-gray-500">Loading...</p>
           ) : activeSchoolYear ? (
@@ -306,7 +306,7 @@ const SchoolYearManager = () => {
               value={startYear}
               onChange={(e) => handleStartYearChange(e.target.value.replace(/\D/g, ''))}
               placeholder="2026"
-              className="w-full rounded-xl border border-gray-300 px-4 py-2"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2"
             />
           </div>
           <div className="flex-1 w-full">
@@ -321,13 +321,13 @@ const SchoolYearManager = () => {
               value={endYear}
               onChange={(e) => setEndYear(e.target.value.replace(/\D/g, ''))}
               placeholder="2027"
-              className="w-full rounded-xl border border-gray-300 px-4 py-2"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2"
             />
           </div>
           <button
             type="submit"
             disabled={creating}
-            className="w-full sm:w-auto px-6 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 disabled:opacity-50 font-semibold"
+            className="w-full sm:w-auto px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 font-semibold"
           >
             {creating ? 'Creating...' : 'Create & Activate'}
           </button>
@@ -360,7 +360,7 @@ const SchoolYearManager = () => {
                 return (
               <div
                 key={year.id}
-                className="border border-gray-200 rounded-3xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+                className="border border-gray-200 rounded-xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
               >
                 <div>
                   <h3 className="text-xl font-semibold text-gray-900">{year.label}</h3>
@@ -378,7 +378,7 @@ const SchoolYearManager = () => {
                     type="button"
                     onClick={() => handleViewReport(year.id)}
                     disabled={reportLoadingId === year.id}
-                    className="px-4 py-2 bg-white text-primary-700 rounded-xl border border-primary-200 hover:bg-primary-50 disabled:opacity-50"
+                    className="px-4 py-2 bg-white text-primary-700 rounded-lg border border-primary-200 hover:bg-primary-50 disabled:opacity-50"
                   >
                     {reportLoadingId === year.id ? 'Loading...' : 'View Report'}
                   </button>
@@ -387,7 +387,7 @@ const SchoolYearManager = () => {
                       type="button"
                       onClick={() => handleActivate(year.id)}
                       disabled={actionLoadingId === year.id}
-                      className="px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 disabled:opacity-50"
+                      className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
                     >
                       {actionLoadingId === year.id ? 'Processing...' : 'Activate'}
                     </button>
@@ -397,7 +397,7 @@ const SchoolYearManager = () => {
                       type="button"
                       onClick={() => handleArchive(year.id)}
                       disabled={actionLoadingId === year.id}
-                      className="px-4 py-2 bg-white text-primary-700 rounded-xl border border-primary-200 hover:bg-primary-50 disabled:opacity-50"
+                      className="px-4 py-2 bg-white text-primary-700 rounded-lg border border-primary-200 hover:bg-primary-50 disabled:opacity-50"
                     >
                       {actionLoadingId === year.id ? 'Processing...' : 'Archive'}
                     </button>

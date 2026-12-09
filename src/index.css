@@ -8,7 +8,7 @@
   }
 
   body {
-    @apply bg-slate-50 font-sans antialiased text-slate-800;
+    @apply bg-gray-50 font-sans antialiased text-gray-800;
     text-rendering: optimizeLegibility;
   }
   
@@ -35,7 +35,7 @@
   }
 
   input::placeholder, textarea::placeholder {
-    @apply text-slate-400;
+    @apply text-gray-400;
   }
 
   /* Touch screens: keep every button and select comfortably tappable.
@@ -57,6 +57,13 @@
   }
 }
 
+/* Design rules for components:
+   - Neutral colours: the gray-* scale only (no slate/zinc/neutral/stone).
+   - Corner radius by role:
+       rounded-full  pills, avatars, round icon buttons
+       rounded-lg    controls: buttons, inputs, selects, chips, pagination
+       rounded-xl    boxes nested in a card: list items, alerts, info boxes, icon tiles
+       rounded-2xl   top-level surfaces: page panels, page cards, modals, dialogs */
 @layer components {
   /* The <main> of every page: one gutter and one vertical rhythm, so moving
      between pages doesn't shift the content. */
@@ -70,12 +77,12 @@
   }
 
   .app-card {
-    @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-gray-200 bg-white shadow-sm;
   }
 
   /* Top-level content panel (admin sections, school years, lists). */
   .panel {
-    @apply rounded-2xl bg-white p-4 shadow-lg sm:rounded-3xl sm:p-6;
+    @apply rounded-2xl bg-white p-4 shadow-lg sm:p-6;
   }
 
   .panel-title {
@@ -84,7 +91,7 @@
 
   /* Compact "nothing here" / loading message inside a panel. */
   .empty-state {
-    @apply rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-gray-500 sm:py-10;
+    @apply rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500 sm:py-10;
   }
 
   .btn {
@@ -99,7 +106,7 @@
   }
 
   .subtle-divider {
-    @apply border-slate-200;
+    @apply border-gray-200;
   }
 }
 

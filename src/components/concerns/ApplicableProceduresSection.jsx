@@ -50,7 +50,7 @@ const ApplicableProceduresSection = () => {
       <p className="mt-1 text-xs text-emerald-800">Suggestions come from category and confirmed classifications. Authorized personnel must confirm or override them.</p>
       <div className="mt-3 space-y-3">
         {workspace.procedures.map(item => (
-          <div key={item.key} className="rounded-lg border border-emerald-100 bg-white p-3">
+          <div key={item.key} className="rounded-xl border border-emerald-100 bg-white p-3">
             <div className="flex flex-col justify-between gap-2 sm:flex-row">
               <div><p className="text-sm font-bold text-gray-900">{item.name}</p><p className="text-xs text-gray-600">{item.referenceCode || item.type} · {item.source.replaceAll('_', ' ')}{item.suggestionType ? ` · ${item.suggestionType}` : ''}</p></div>
               <span className="self-start rounded-full bg-gray-100 px-2 py-1 text-xs font-semibold capitalize">{item.decision}</span>
@@ -59,14 +59,14 @@ const ApplicableProceduresSection = () => {
             {item.decisionReason && <p className="mt-2 text-xs"><span className="font-semibold">Recorded reason:</span> {item.decisionReason}</p>}
             <input value={reasons[item.key] || ''} onChange={e => setReasons({ ...reasons, [item.key]: e.target.value })} placeholder={item.source === 'manual' ? 'Reason required for this manual procedure' : 'Reason required when removing this suggestion'} className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-xs" />
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => decide(item.key, 'confirmed', reasons[item.key])} disabled={savingKey === item.key} className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white">Confirm</button>
-              <button type="button" onClick={() => decide(item.key, 'completed', reasons[item.key])} disabled={savingKey === item.key} title="Complete all required procedure checkpoints first" className="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white">Complete</button>
-              <button type="button" onClick={() => decide(item.key, 'removed', reasons[item.key])} disabled={savingKey === item.key} className="rounded bg-red-100 px-3 py-1.5 text-xs font-bold text-red-800">Remove</button>
+              <button type="button" onClick={() => decide(item.key, 'confirmed', reasons[item.key])} disabled={savingKey === item.key} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white">Confirm</button>
+              <button type="button" onClick={() => decide(item.key, 'completed', reasons[item.key])} disabled={savingKey === item.key} title="Complete all required procedure checkpoints first" className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white">Complete</button>
+              <button type="button" onClick={() => decide(item.key, 'removed', reasons[item.key])} disabled={savingKey === item.key} className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-800">Remove</button>
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3">
+      <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-3">
         <p className="text-sm font-bold text-emerald-900">Add manual procedure/reference</p>
         <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-[1fr_2fr_auto]">
           <select value={manualKey} onChange={e => setManualKey(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm"><option value="">Select item</option>{manualOptions.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</select>

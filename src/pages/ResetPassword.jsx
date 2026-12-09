@@ -86,7 +86,7 @@ const ResetPassword = () => {
 
   const renderTokenInvalid = () => (
     <div className="relative p-6 sm:p-8 md:p-10 text-center">
-      <div className="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-2xl mb-4">
+      <div className="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-xl mb-4">
         <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
@@ -95,7 +95,7 @@ const ResetPassword = () => {
       <p className="text-gray-600 mb-6">{showError}</p>
       <Link
         to="/forgot-password"
-        className="inline-block px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-300"
+        className="inline-block px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-lg shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-300"
       >
         Request a New Reset Link
       </Link>
@@ -118,7 +118,7 @@ const ResetPassword = () => {
   const renderForm = () => (
     <div className="relative p-6 sm:p-8 md:p-10">
       <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-600 to-primary-700 rounded-2xl shadow-xl mb-4">
+        <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-600 to-primary-700 rounded-xl shadow-xl mb-4">
           <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
           </svg>
@@ -129,12 +129,12 @@ const ResetPassword = () => {
       </div>
 
       {showError && (
-        <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-lg">
+        <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-xl">
           <p className="text-sm text-red-700 font-medium">{showError}</p>
         </div>
       )}
       {message && (
-        <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded-lg">
+        <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded-xl">
           <p className="text-sm text-green-700 font-medium">{message}</p>
         </div>
       )}
@@ -147,7 +147,7 @@ const ResetPassword = () => {
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 pr-12 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full px-4 py-3 pr-12 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               minLength={8}
               placeholder="Minimum 8 characters"
               required
@@ -169,7 +169,7 @@ const ResetPassword = () => {
               type={showConfirm ? 'text' : 'password'}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              className="w-full px-4 py-3 pr-12 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full px-4 py-3 pr-12 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               minLength={8}
               required
             />
@@ -186,7 +186,7 @@ const ResetPassword = () => {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3.5 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+          className="w-full py-3.5 bg-gradient-to-r from-primary-600 to-primary-700 text-white font-bold rounded-lg shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
         >
           {loading ? 'Resetting...' : 'Reset Password'}
         </button>
@@ -203,7 +203,7 @@ const ResetPassword = () => {
       <Navbar />
       <main className="page-main-centered">
         <div className="w-full max-w-lg">
-          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-2xl shadow-2xl overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary-200 rounded-full -mr-32 -mt-32 opacity-20"></div>
             <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-300 rounded-full -ml-24 -mb-24 opacity-20"></div>
             {tokenStatus === 'checking' && renderChecking()}

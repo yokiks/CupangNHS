@@ -31,7 +31,7 @@ export const STAGE_COLORS = {
   closure_review: 'bg-purple-100 text-purple-800',
   closed: 'bg-green-100 text-green-800',
   withdrawn: 'bg-violet-100 text-violet-800',
-  archived: 'bg-slate-200 text-slate-800',
+  archived: 'bg-gray-200 text-gray-800',
 }
 
 const LEGACY_STATUS_STAGE = { pending: 'submitted', read: 'triage', in_review: 'triage', resolved: 'closed' }

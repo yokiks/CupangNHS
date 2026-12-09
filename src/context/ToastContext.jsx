@@ -66,13 +66,13 @@ const ToastContainer = ({ toasts, onRemove }) => {
         <div
           key={t.id}
           role={t.type === 'error' ? 'alert' : 'status'}
-          className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg shadow-slate-900/10 animate-slide-in ${BG_COLORS[t.type] || BG_COLORS.info}`}
+          className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg shadow-gray-900/10 animate-slide-in ${BG_COLORS[t.type] || BG_COLORS.info}`}
         >
           <div className="shrink-0 mt-0.5">{ICONS[t.type] || ICONS.info}</div>
           <p className="text-sm text-gray-800 flex-1">{t.message}</p>
           <button
             onClick={() => onRemove(t.id)}
-            className="shrink-0 rounded-md p-1 text-gray-400 hover:bg-white/60 hover:text-gray-700"
+            className="shrink-0 rounded-lg p-1 text-gray-400 hover:bg-white/60 hover:text-gray-700"
             aria-label="Dismiss notification"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

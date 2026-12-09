@@ -22,7 +22,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
 
   return (
     <div
-      className={`border rounded-lg p-4 hover:shadow-md transition cursor-pointer ${
+      className={`border rounded-xl p-4 hover:shadow-md transition cursor-pointer ${
         concern.immediateActionRequired && !concern.urgentAlert?.acknowledged
           ? 'border-red-400 bg-red-50/30'
           : 'border-gray-200'
@@ -129,14 +129,14 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
               <>
                 <button
                   onClick={() => onViewReport?.(concern)}
-                  className="px-3 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition font-semibold"
+                  className="px-3 py-1 text-xs bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold"
                 >
                   View / Review
                 </button>
                 {canArchive && <button
                     onClick={() => onDelete?.(concern.id)}
                     disabled={isDeleting}
-                    className="px-3 py-1 text-xs bg-slate-800 text-white rounded hover:bg-slate-900 transition disabled:opacity-50 flex items-center gap-1"
+                    className="px-3 py-1 text-xs bg-gray-800 text-white rounded-lg hover:bg-gray-900 transition disabled:opacity-50 flex items-center gap-1"
                   >
                     {isDeleting && <Spinner className="h-3 w-3" />}
                     {isDeleting ? 'Archiving...' : 'Archive record'}
@@ -148,7 +148,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
                 <button
                   onClick={() => onRestore?.(concern.id)}
                   disabled={isRestoring}
-                  className="px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700 transition disabled:opacity-50 flex items-center gap-1"
+                  className="px-3 py-1 text-xs bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition disabled:opacity-50 flex items-center gap-1"
                 >
                   {isRestoring && <Spinner className="h-3 w-3" />}
                   {isRestoring ? 'Restoring...' : 'Restore'}

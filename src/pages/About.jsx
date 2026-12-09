@@ -11,7 +11,7 @@ const About = () => {
       <main className="page-main">
         {/* Hero Section */}
         <div className="text-center mb-16 relative">
-          <div className="absolute inset-0 bg-gradient-to-r from-primary-100 to-primary-50 rounded-3xl opacity-50 blur-3xl"></div>
+          <div className="absolute inset-0 bg-gradient-to-r from-primary-100 to-primary-50 rounded-2xl opacity-50 blur-3xl"></div>
           <div className="relative">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-primary-700 mb-4">
               About Our School
@@ -73,7 +73,7 @@ const About = () => {
         <div className="bg-gradient-to-r from-primary-50 via-white to-primary-50 rounded-2xl shadow-xl p-8 md:p-12 mb-16 relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary-500 via-primary-600 to-primary-500"></div>
           <div className="flex items-center mb-8">
-            <div className="w-14 h-14 bg-primary-600 rounded-2xl flex items-center justify-center mr-5 shadow-lg">
+            <div className="w-14 h-14 bg-primary-600 rounded-xl flex items-center justify-center mr-5 shadow-lg">
               <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
               </svg>

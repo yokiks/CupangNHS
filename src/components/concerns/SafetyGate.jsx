@@ -37,7 +37,7 @@ const SafetyGate = ({ responses, onChange }) => {
 
       <div className="mt-4 space-y-4">
         {SAFETY_QUESTIONS.map((question, index) => (
-          <fieldset key={question.key} className="rounded-lg border border-amber-200 bg-white p-3">
+          <fieldset key={question.key} className="rounded-xl border border-amber-200 bg-white p-3">
             <legend className="px-1 text-sm font-semibold text-gray-800">
               {index + 1}. {question.label}
             </legend>

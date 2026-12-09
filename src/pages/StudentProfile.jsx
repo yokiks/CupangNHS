@@ -164,12 +164,12 @@ const StudentProfile = () => {
                 </div>
               )}
               {student.accountStatus === 'deleted' && (
-                <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                   This account is archived and preserved for reference. Report history is still available below.
                 </div>
               )}
               {student.accountStatus === 'pending_revalidation' && (
-                <div className="mt-4 rounded-2xl border border-yellow-200 bg-yellow-50 p-4">
+                <div className="mt-4 rounded-xl border border-yellow-200 bg-yellow-50 p-4">
                   <p className="text-sm text-yellow-800">
                     {isGrade10PendingRevalidation
                       ? 'This student is already Grade 10 based on the latest record. Mark as graduated instead of enabling revalidation.'
@@ -297,7 +297,7 @@ const StudentProfile = () => {
                       type="button"
                       key={c.id}
                       onClick={() => setSelectedConcernId(c.id)}
-                      className="w-full text-left border border-gray-200 rounded-lg p-4 hover:shadow-sm transition bg-white"
+                      className="w-full text-left border border-gray-200 rounded-xl p-4 hover:shadow-sm transition bg-white"
                     >
                       <div className="flex justify-between items-start gap-3 mb-1">
                         <h4 className="min-w-0 break-words font-semibold text-gray-800">{c.title}</h4>
@@ -325,7 +325,7 @@ const StudentProfile = () => {
 
         {showPhotoModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-            <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <h2 className="text-xl font-bold text-gray-900">Student Picture</h2>
                 <button
@@ -340,7 +340,7 @@ const StudentProfile = () => {
                 </button>
               </div>
               <div className="mt-5 flex justify-center">
-                <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+                <div className="aspect-square w-full max-w-64 overflow-hidden rounded-2xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                   {student.profilePhotoUrl ? (
                     <img
                       src={student.profilePhotoUrl}

@@ -48,7 +48,7 @@ const SpecialClassificationSection = () => {
         {catalog.map(item => {
           const selected = Object.hasOwn(selections, item.key)
           return (
-            <div key={item.key} className="rounded-lg border border-purple-100 bg-white p-3">
+            <div key={item.key} className="rounded-xl border border-purple-100 bg-white p-3">
               <label className="flex items-start gap-2 text-sm font-semibold text-gray-800">
                 <input type="checkbox" checked={selected} onChange={() => toggle(item.key)} className="mt-0.5" />
                 <span>{item.label}<span className="mt-0.5 block text-xs font-normal text-gray-600">{item.description}</span></span>

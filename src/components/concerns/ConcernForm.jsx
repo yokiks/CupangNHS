@@ -162,7 +162,7 @@ const ConcernForm = ({ onSubmitted }) => {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6">
+    <div className="bg-white rounded-2xl shadow-lg p-6">
       <h2 className="text-2xl font-bold text-primary-600 mb-4">Submit a Concern</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         <ConcernCategorySelector
@@ -294,7 +294,7 @@ const ConcernForm = ({ onSubmitted }) => {
                     <select
                       value={s.submittedRole || 'other'}
                       onChange={(e) => updateStudentRole(s.id, e.target.value)}
-                      className="rounded border border-primary-200 bg-white px-2 py-1 text-xs text-gray-800 focus:ring-2 focus:ring-primary-500"
+                      className="rounded-lg border border-primary-200 bg-white px-2 py-1 text-xs text-gray-800 focus:ring-2 focus:ring-primary-500"
                       aria-label={`Role of ${s.firstName} ${s.lastName}`}
                     >
                       <option value="affected_student">Affected student</option>
