@@ -118,7 +118,98 @@ export const fakeSupabase = ({ tables = {}, rpc = {}, users = [], onSignUp, sess
     getSession: async () => ({ data: { session: db.session }, error: null }),
   }
 
+  // Realtime: channel(name).on('postgres_changes', filter, callback)
+  // .subscribe(statusCallback). Subscribing reports SUBSCRIBED at once.
+  //   db.channels           the open channels
+  //   db.realtime.change({ table, eventType, new })  delivers a change to every
+  //                         open channel whose filter matches, as Realtime would
+  //   db.realtime.reconnect()  drops and rejoins every open channel
+  db.channels = []
+  db.channel = (name) => {
+    const channel = {
+      name,
+      bindings: [],
+      status: null,
+      on: (type, filter, callback) => {
+        if (type !== 'postgres_changes') throw new Error(`fakeSupabase: channel.on(${type}) is not supported`)
+        channel.bindings.push({ filter, callback })
+        return channel
+      },
+      subscribe: (callback = () => {}) => {
+        channel.report = (status) => { channel.status = status; callback(status) }
+        db.channels.push(channel)
+        channel.report('SUBSCRIBED')
+        return channel
+      },
+    }
+    return channel
+  }
+  db.removeChannel = async (channel) => {
+    db.channels = db.channels.filter((open) => open !== channel)
+    channel.status = 'CLOSED'
+    return 'ok'
+  }
+
+  // Only the filter form the app uses: column=eq.value.
+  const matches = ({ schema, table, event, filter }, change) => {
+    if (schema && schema !== 'public') return false
+    if (table !== change.table) return false
+    if (event !== '*' && event !== change.eventType) return false
+    if (!filter) return true
+    const [, column, value] = /^(\w+)=eq\.(.+)$/.exec(filter) || []
+    if (!column) throw new Error(`fakeSupabase: filter ${filter} is not supported`)
+    return String(change.new?.[column]) === value
+  }
+
+  db.realtime = {
+    change: ({ table, eventType, new: row = {} }) => {
+      const payload = { schema: 'public', table, eventType, new: row, old: {} }
+      for (const channel of [...db.channels]) {
+        for (const { filter, callback } of channel.bindings) {
+          if (matches(filter, payload)) callback(payload)
+        }
+      }
+    },
+    reconnect: () => {
+      for (const channel of [...db.channels]) {
+        channel.report('CHANNEL_ERROR')
+        channel.report('SUBSCRIBED')
+      }
+    },
+  }
+
   return db
+}
+
+// Stand-in for setTimeout and clearTimeout. Nothing runs until advance(ms).
+export const fakeClock = () => {
+  let now = 0
+  let nextId = 1
+  const timers = new Map()
+  const clock = {
+    setTimeout: (callback, ms = 0) => {
+      const id = nextId++
+      timers.set(id, { at: now + ms, callback })
+      return id
+    },
+    clearTimeout: (id) => { timers.delete(id) },
+    advance: (ms) => {
+      const until = now + ms
+      for (;;) {
+        const due = [...timers.entries()]
+          .filter(([, timer]) => timer.at <= until)
+          .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0]
+        if (!due) break
+        const [id, timer] = due
+        timers.delete(id)
+        now = timer.at
+        timer.callback()
+      }
+      now = until
+    },
+    pending: () => timers.size,
+  }
+  return clock
 }
 
 // Stand-in for lib/storage: records uploads and removals and signs any path.

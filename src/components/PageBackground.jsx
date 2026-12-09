@@ -1,13 +1,14 @@
-import { useAuth } from '../context/AuthContext'
-import NotificationFab from './NotificationFab'
+import { useShowBell } from '../context/BellContext'
 
 const PageBackground = ({ children }) => {
-  const { user } = useAuth()
+  // The bell lives in the root layout (App.jsx) so it survives page changes;
+  // this page asks for it.
+  useShowBell()
   return (
     <div className="min-h-screen flex flex-col relative overflow-hidden">
       {/* Background Image with Overlay - Optimized for performance and mobile */}
       <div 
-        className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat will-change-transform"
+        className="fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat will-change-transform"
         style={{
           backgroundImage: 'url(/images/cunhs_bg.jpg)',
           backgroundSize: 'cover',
@@ -26,9 +27,9 @@ const PageBackground = ({ children }) => {
         />
       </div>
       
-      <div className="relative z-10 flex flex-col min-h-screen">
+      {/* No z-index here: page modals and the bell share one stacking context. */}
+      <div className="relative flex flex-col min-h-screen">
         {children}
-        {user && <NotificationFab />}
       </div>
     </div>
   )
