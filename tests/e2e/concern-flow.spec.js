@@ -175,7 +175,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(card.getByRole("button", { name: /Mark as/i })).toHaveCount(0);
 
         await card.getByRole("button", { name: /View \/ Review/i }).click();
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
         await panel.getByRole("button", { name: "Close", exact: true }).click();
 
@@ -190,7 +190,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         await card.getByRole("button", { name: /View \/ Review/i }).click();
 
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
         await expect(panel.getByText("Student information", { exact: true })).toBeVisible();
 
@@ -247,7 +247,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         await card.getByRole("button", { name: /View \/ Review/i }).click();
 
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
 
         await panel.getByRole("button", { name: /Plan response/ }).click();
@@ -269,7 +269,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         await card.getByRole("button", { name: /View \/ Review/i }).click();
 
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
 
         const [popup] = await Promise.all([
@@ -298,7 +298,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(card.getByText(/1 new message/)).toBeVisible({ timeout: 10000 });
 
         await card.getByRole("button", { name: /View \/ Review/i }).click();
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await panel.getByRole("button", { name: /Messages/ }).click();
         await expect(panel.getByText(STUDENT_MESSAGE)).toBeVisible({ timeout: 10000 });
         await panel.getByPlaceholder("Write a message...").fill(COUNSELOR_REPLY);
@@ -341,7 +341,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await loginAsCounselor(page);
         const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
         await card.getByRole("button", { name: /View \/ Review/i }).click();
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await panel.getByRole("button", { name: /Follow up/ }).click();
         await expect(panel.getByText(/Student requested a new schedule/)).toBeVisible({ timeout: 10000 });
 
@@ -369,7 +369,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
             if (request.url().includes("/rest/v1/rpc/get_my_notifications")) loads += 1;
         });
         await loginAsCounselor(page);
-        const bell = page.getByRole("button", { name: "Open notifications" });
+        const bell = page.getByRole("button", { name: /^Notifications(, \d+ unread)?$/ });
         await expect(bell).toBeVisible({ timeout: 10000 });
         await expect.poll(() => loads, { timeout: 10000 }).toBeGreaterThan(0);
         await page.waitForTimeout(1000);
@@ -388,17 +388,17 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
     test("16. The review panel covers the bell", async ({ page }) => {
         await loginAsCounselor(page);
-        const bell = page.getByRole("button", { name: "Open notifications" });
+        const bell = page.getByRole("button", { name: /^Notifications(, \d+ unread)?$/ });
         await expect(bell).toBeVisible({ timeout: 10000 });
         const box = await bell.boundingBox();
 
         const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
         await card.getByRole("button", { name: /View \/ Review/i }).click();
-        const panel = page.locator(".fixed.inset-0.bg-black");
+        const panel = page.getByRole("dialog", { name: "Concern Review", exact: true });
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
 
         const bellOnTop = await page.evaluate(
-            ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[aria-label="Open notifications"]')),
+            ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[aria-label^="Notifications"]')),
             [box.x + box.width / 2, box.y + box.height / 2]
         );
         expect(bellOnTop, "bell painted over the review panel").toBe(false);
@@ -421,7 +421,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
             await loginAsCounselor(counselor);
             const card = counselor.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
             await card.getByRole("button", { name: /View \/ Review/i }).click();
-            const panel = counselor.locator(".fixed.inset-0.bg-black");
+            const panel = counselor.getByRole("dialog", { name: "Concern Review", exact: true });
             await panel.getByRole("button", { name: /Messages/ }).click();
             await panel.getByPlaceholder("Write a message...").fill(LIVE_REPLY);
             await panel.getByRole("button", { name: "Send", exact: true }).click();
