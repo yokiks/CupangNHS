@@ -1,109 +1,135 @@
-# Setup Instructions
+# Setup
 
-## Quick Start Guide
+How to run the app on your own computer against a Supabase project, and how to run the tests.
 
-### Step 1: Install Dependencies
+The app is a React frontend that talks only to Supabase. There is no backend to start. The `server/` folder is the old Express + MySQL backend and is not needed (see the end of this file).
 
-Open your terminal in the project root directory and run:
+## 1. Prerequisites
+
+- Node.js 22 (the live build uses 22; the end-to-end config needs at least 20.12) and npm
+- Git
+- A Supabase account, for a project of your own. The free plan is enough.
+
+The Supabase CLI runs through `npx supabase`, so it needs no separate install. Docker is not needed.
+
+## 2. Install
 
 ```bash
-# Install frontend dependencies
+git clone <repository-url>
+cd CupangNHS
 npm install
-
-# Install backend dependencies
-cd server
-npm install
-cd ..
 ```
 
-### Step 2: Configure Environment (Optional)
+## 3. Get a Supabase project
 
-Create a `.env` file in the `server` directory:
+Use a project of your own. **Never develop against `cupangnhs-dev`**: it backs the live site.
+
+Follow "Setting up the school's dev project" in [supabase/README.md](supabase/README.md), steps 1 to 10, with your own project name. In short:
+
+1. Create the project (region Southeast Asia (Singapore), Free plan).
+2. **Authentication → Sign In / Providers → Email:** keep Email on, turn **Confirm email off**.
+3. **Authentication → URL Configuration:** set the Site URL to `http://localhost:3000` and allow `http://localhost:3000/**`, so password-reset links come back to the dev server.
+4. Apply the migrations and deploy the `sign-in` Edge Function from the repository root:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project ref>
+   npx supabase db push --remote --dry-run
+   npx supabase db push --remote
+   npx supabase functions deploy sign-in --project-ref <project ref> --no-verify-jwt
+   ```
+5. In the SQL Editor, add an active school year (registrations can't be approved without one):
+   ```sql
+   insert into public.school_years (label, status) values ('2026-2027', 'active');
+   ```
+6. Create the first guidance counselor: add a user under **Authentication → Users → Add user** (tick **Auto Confirm User**), then in the SQL Editor:
+   ```sql
+   update public.profiles
+      set role = 'guidance_counselor', account_status = 'active',
+          username = 'counselor1', first_name = 'First', last_name = 'Last'
+    where email = 'counselor@example.com';
+   ```
+
+Email (step 11 of the Supabase README: Gmail SMTP, `concern-alert`, `notify-parent`) is optional for development. Without it, new concerns are audited as `not_configured` and no email goes out. Password-reset emails then come from Supabase's built-in sender, which reaches only members of the project's organization.
+
+For demo data, see "Demo data" under "Slice 7 notes" in the Supabase README.
+
+## 4. Configure the frontend
 
 ```bash
-cd server
 cp .env.example .env
 ```
 
-Edit `.env` and change the `JWT_SECRET` to a secure random string for production.
+Fill in from **Project Settings → API** of your project:
 
-### Step 3: Start the Application
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`: the anon or publishable key, never the service-role key
+
+The `VITE_GUIDANCE_*` values are optional. `.env` is git-ignored.
+
+## 5. Run
 
 ```bash
 npm run dev
 ```
 
-The frontend talks to Supabase only. The old Express backend no longer serves the app; to run it on its own, use `npm --prefix server start`.
+Open http://localhost:3000. Sign in as `counselor1` with the password you chose. To try the student side, register a student at `/register` (the LRN must be 12 digits beginning with `109323`), then approve the registration from the counselor's dashboard.
 
-### Step 4: Access the Application
+If `.env` is missing or incomplete, the app still loads, logs "Supabase is not configured" in the browser console, and every Supabase call fails. Restart `npm run dev` after changing `.env`.
 
-- **Frontend**: Open http://localhost:3000 in your browser
+## 6. Run the tests
 
-## First Time Setup
+### Unit tests
 
-1. The database will be created automatically when you first run the server
-2. The database file `server/cupang_nhs.db` will be created
-3. All tables (users, concerns, password_reset_tokens) will be created automatically
+```bash
+npm run test:unit
+```
 
-## Testing the Application
+Vitest runs `src/**/*.test.js` and `worker/**/*.test.js`. The modules in `src/lib/` are tested against an in-memory fake Supabase client (`src/test/fakeSupabase.js`), so no project is needed.
 
-### Register a New User
+### Database tests
 
-1. Go to http://localhost:3000/register
-2. Fill in the registration form
-3. Choose "Student" or "Guidance Counselor" role
-4. Submit the form
+```bash
+npm run test:db
+```
 
-### Login
+`supabase/tests/rls-check.mjs` applies every file in `supabase/migrations/` to an in-memory Postgres (PGlite) with small stand-ins for Supabase Auth and Storage, then checks what each kind of user can see and change. No project and no Docker needed. Run it after every migration change.
 
-1. Go to http://localhost:3000/login
-2. Enter your username and password
-3. You'll be redirected to the dashboard
+### End-to-end tests
 
-### Submit a Concern (Students)
+```bash
+npx playwright install chromium   # once
+npm run test:e2e
+```
 
-1. Login as a student
-2. Go to Dashboard
-3. Click "+ Submit New Concern"
-4. Fill in the form and submit
+These run in a real browser against a separate Supabase project, `cupangnhs-e2e`, set up once as described in [tests/e2e/README.md](tests/e2e/README.md), with its settings in `.env.e2e` (copy `.env.e2e.example`). Playwright builds the app into `dist-e2e/` and serves it on port 3100. The config refuses to run against the project behind the live site, or against the project in your `.env`.
 
-### Manage Concerns (Admins)
-
-1. Login as a Guidance Counselor
-2. Go to Dashboard
-3. View all concerns
-4. Update concern status (pending → in_progress → resolved)
-
-## Troubleshooting
-
-### Port Already in Use
-
-If port 3000 or 5000 is already in use:
-
-1. **Frontend**: Edit `vite.config.js` and change the port
-2. **Backend**: Edit `server/.env` and change the PORT value
-
-### Database Errors
-
-If you encounter database errors:
-
-1. Delete `server/cupang_nhs.db`
-2. Restart the server (it will recreate the database)
-
-### Images Not Loading
-
-Make sure the `images` folder is in the `public` directory (or root for Vite). The images should be accessible at `/images/...`
-
-## Production Build
-
-To build for production:
+## 7. Build
 
 ```bash
 npm run build
 ```
 
-The built files will be in the `dist/` directory. You can serve these with any static file server.
+The output is in `dist/`. `npm run preview` serves it locally. The live site is deployed by Cloudflare's Git-connected build when `main` changes; see "Deployment" in [README.md](README.md).
 
-## Need Help?
+## Changing the database
 
-Check the main README.md for more detailed information about the project structure and API endpoints.
+Add a new file to `supabase/migrations/` (named `<timestamp>_<name>.sql`, later than the last one) instead of editing an applied one. Every new table needs its own `grant` to `authenticated`, or every read of it fails with "permission denied". Run `npm run test:db`, then apply it with `npx supabase db push --remote` to each project that needs it.
+
+## Troubleshooting
+
+- **Port 3000 in use:** set the `PORT` environment variable before `npm run dev` (`vite.config.js` reads it), and add that address to the project's URL Configuration.
+- **"permission denied for table …":** a migration is missing a `grant`; see "Changing the database".
+- **Login says "Invalid credentials." for a user that exists:** the `sign-in` Edge Function looks users up by username or LRN in `profiles`. Check that the profile has a username, and that `sign-in` is deployed with `--no-verify-jwt`.
+- **Too many login attempts:** `sign-in` allows 10 attempts per username or LRN in 15 minutes.
+
+## The old Express backend (`server/`)
+
+Only needed to work on the old backend itself. It uses MySQL or MariaDB through Knex:
+
+```bash
+npm --prefix server install
+npm --prefix server run test        # integration tests, same as npm run test:integration
+npm run release:verify              # migration rehearsal, backend tests and a frontend build
+```
+
+The tests use a separate MySQL database, `cupangnhs_test`, configured in `server/.env.test` (start from `server/.env.example` and set `DB_NAME=cupangnhs_test`). They empty it on every run. Never edit an existing Knex migration in `server/migrations/`; add a new one.
