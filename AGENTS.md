@@ -58,7 +58,8 @@ The backend loads `.env` from `server/.env`.
 - `tests/e2e/` contains Playwright flow tests
 - Backend tests are under `server/tests`
 - Use `npm run test:e2e` for frontend flows and `npm --prefix server run test` for backend integration tests
-- Both use the separate `cupangnhs_test` database (`server/.env.test`), never the main one. Backend tests wipe it, which also removes the local demo accounts (`tests/demo/DEMO_ACCOUNTS.md`)
+- E2E tests run against their own Supabase project (`cupangnhs-e2e`, settings in the git-ignored `.env.e2e`), never the one behind the live site; setup is in `tests/e2e/README.md`
+- Backend tests use the separate `cupangnhs_test` MySQL database (`server/.env.test`), never the main one. They wipe it, which also removes the local demo accounts (`tests/demo/DEMO_ACCOUNTS.md`)
 
 ## Figma / design note
 No Figma assets or Figma references were found in the repository.

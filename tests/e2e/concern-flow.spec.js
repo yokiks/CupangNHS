@@ -1,14 +1,21 @@
 import { test, expect } from "@playwright/test";
 
+// Runs against the cupangnhs-e2e Supabase project. Setup: tests/e2e/README.md.
+
 const ts = Date.now();
 const STUDENT_LRN = `109323${String(ts).slice(-6)}`;
 const STUDENT_USERNAME = `e2e_student_${ts}`;
 const STUDENT_PASSWORD = "TestPass1234!";
-const STUDENT_EMAIL = `e2estudent${ts}@gmail.com`;
-const PARENT_EMAIL = `e2eparent${ts}@gmail.com`;
+// Sign-up only accepts @gmail.com. Plus-addresses of an inbox we own
+// (E2E_GMAIL_INBOX, default cupangnhs) keep any parent or account email that
+// a project with email set up sends from reaching a stranger.
+const INBOX = process.env.E2E_GMAIL_INBOX;
+const STUDENT_EMAIL = `${INBOX}+e2estudent${ts}@gmail.com`;
+const PARENT_EMAIL = `${INBOX}+e2eparent${ts}@gmail.com`;
 
-const COUNSELOR_USERNAME = "CuNHSadmin";
-const COUNSELOR_PASSWORD = "Guidance@CuNHS!";
+// From .env.e2e, read by playwright.config.js.
+const COUNSELOR_USERNAME = process.env.E2E_COUNSELOR_USERNAME;
+const COUNSELOR_PASSWORD = process.env.E2E_COUNSELOR_PASSWORD;
 
 const CONCERN_TITLE = `E2E Concern ${ts}`;
 const CONCERN_DESC = "This concern was created by an automated E2E test.";
@@ -24,74 +31,44 @@ const FOLLOW_UP_TIME = futureLocal(3);
 const RESCHEDULED_TIME = futureLocal(5);
 let browserErrors = [];
 
-async function loginAsStudent(page) {
+// The sign-in function allows 10 sign-ins per username in 15 minutes, so each
+// role signs in through the login page once. Later tests restore the saved
+// Supabase session (it lives in localStorage) before the app loads.
+const savedSessions = {};
+
+async function signIn(page, role, identifier, password) {
+    const saved = savedSessions[role];
+    if (saved) {
+        await page.addInitScript((state) => {
+            if (sessionStorage.getItem("e2e-session-restored")) return;
+            for (const [key, value] of Object.entries(JSON.parse(state))) localStorage.setItem(key, value);
+            sessionStorage.setItem("e2e-session-restored", "1");
+        }, saved);
+        await page.goto("/dashboard");
+        await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+        return;
+    }
     await page.goto("/login");
-    await page.fill("#identifier", STUDENT_USERNAME);
-    await page.fill("#password", STUDENT_PASSWORD);
+    await page.fill("#identifier", identifier);
+    await page.fill("#password", password);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+    savedSessions[role] = await page.evaluate(() => JSON.stringify({ ...localStorage }));
 }
 
-async function loginAsCounselor(page) {
-    await page.goto("/login");
-    await page.fill("#identifier", COUNSELOR_USERNAME);
-    await page.fill("#password", COUNSELOR_PASSWORD);
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
-}
-
-async function ensureActiveSchoolYear(page, headers) {
-    const activeResponse = await page.request.get("/api/school-years/active", { headers });
-    expect(activeResponse.ok()).toBeTruthy();
-    const activeBody = await activeResponse.json();
-    if (activeBody.schoolYear) return activeBody.schoolYear;
-
-    const listResponse = await page.request.get("/api/school-years", { headers });
-    expect(listResponse.ok()).toBeTruthy();
-    const schoolYears = await listResponse.json();
-    const latestStart = schoolYears.reduce((latest, schoolYear) => {
-        const match = /^(\d{4})-(\d{4})$/.exec(schoolYear.label);
-        return match ? Math.max(latest, Number(match[1])) : latest;
-    }, 2025);
-    const nextStart = latestStart + 1;
-
-    const createResponse = await page.request.post("/api/school-years", {
-        headers,
-        data: { label: `${nextStart}-${nextStart + 1}` },
-    });
-    expect(createResponse.status()).toBe(201);
-    const created = await createResponse.json();
-
-    const activateResponse = await page.request.patch(
-        `/api/school-years/${created.schoolYear.id}/activate`,
-        { headers }
-    );
-    expect(activateResponse.ok()).toBeTruthy();
-    return (await activateResponse.json()).schoolYear;
-}
+const loginAsStudent = (page) => signIn(page, "student", STUDENT_USERNAME, STUDENT_PASSWORD);
+const loginAsCounselor = (page) => signIn(page, "counselor", COUNSELOR_USERNAME, COUNSELOR_PASSWORD);
 
 async function approveStudentRegistration(page) {
     await loginAsCounselor(page);
-    const token = await page.evaluate(() => localStorage.getItem("token"));
-    expect(token).toBeTruthy();
-    const headers = { Authorization: `Bearer ${token}` };
-
-    await ensureActiveSchoolYear(page, headers);
-
-    const pendingResponse = await page.request.get(
-        "/api/auth/pending-registrations?status=pending_approval",
-        { headers }
-    );
-    expect(pendingResponse.ok()).toBeTruthy();
-    const pendingRegistrations = await pendingResponse.json();
-    const registration = pendingRegistrations.find((entry) => entry.username === STUDENT_USERNAME);
-    expect(registration).toBeTruthy();
-
-    const approvalResponse = await page.request.patch(
-        `/api/auth/registrations/${registration.id}/approve`,
-        { headers }
-    );
-    expect(approvalResponse.ok()).toBeTruthy();
+    await expect(page.getByRole("heading", { name: "Student Registration Review" })).toBeVisible();
+    const registration = page
+        .locator("div.border-gray-200", { hasText: `Username: ${STUDENT_USERNAME}` })
+        .filter({ has: page.getByRole("button", { name: "Approve", exact: true }) });
+    await expect(registration).toBeVisible({ timeout: 15000 });
+    await registration.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(page.getByText("Action completed successfully.")).toBeVisible({ timeout: 15000 });
+    await expect(registration).toHaveCount(0, { timeout: 15000 });
 }
 
 test.describe.serial("Student Concern Submission and Counselor Review", () => {
@@ -120,7 +97,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         await page.fill('input[name="firstName"]', "Automation");
         await page.fill('input[name="lastName"]', "Student");
-        await page.fill('input[name="studentEmail"]', STUDENT_EMAIL);
+        await page.fill('input[name="email"]', STUDENT_EMAIL);
         await page.selectOption('select[name="gradeLevel"]', "10");
         await page.fill('input[name="section"]', "Rizal");
         await page.fill('input[name="lrn"]', STUDENT_LRN);
@@ -159,15 +136,16 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         const [response] = await Promise.all([
             page.waitForResponse(
-                (resp) => resp.url().includes("/api/concerns") && resp.request().method() === "POST",
+                (resp) => resp.url().includes("/rest/v1/rpc/submit_concern") && resp.request().method() === "POST",
                 { timeout: 15000 }
             ),
             form.locator('button[type="submit"]').click(),
         ]);
 
-        expect(response.status()).toBe(201);
+        expect(response.ok(), "submit_concern succeeded").toBeTruthy();
 
-        await page.goto("/dashboard");
+        // The dashboard reloads the list itself after a submit. Navigating away
+        // here would cancel that request and log "Failed to fetch".
         await expect(page.getByText(CONCERN_TITLE)).toBeVisible({ timeout: 15000 });
     });
 
