@@ -12,7 +12,7 @@ import { formatProperName, validateRegistration } from '../lib/accounts';
 const validateField = (name, values) => validateRegistration(values)[name] || '';
 
 const inputClass = (hasError, extra = '') =>
-  `w-full px-4 py-3 border-2 rounded-xl outline-none transition-colors ${hasError
+  `w-full px-4 py-3 border-2 rounded-lg outline-none transition-colors ${hasError
     ? 'border-red-500 bg-red-50 focus:border-red-600'
     : 'border-gray-200 focus:border-primary-500'} ${extra}`;
 
@@ -23,7 +23,7 @@ const FieldMessage = ({ error, note, success = false }) => (
 );
 
 const RegistrationNotice = () => (
-  <div className="rounded-2xl border border-yellow-200 bg-yellow-50 px-4 py-3 sm:px-5 sm:py-4 text-sm leading-6 text-yellow-900">
+  <div className="rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 sm:px-5 sm:py-4 text-sm leading-6 text-yellow-900">
     <p className="font-bold">Important Notice</p>
     <p className="mt-1">
       Please provide complete, accurate, and truthful information during registration. Submitted details will be used for account verification and school-related purposes. All personal information will be handled confidentially in accordance with the Data Privacy Act of 2012 (RA 10173).
@@ -145,16 +145,16 @@ const Register = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow flex items-center justify-center px-3 py-6 sm:px-4 md:py-12">
+      <main className="page-main-centered">
         <div className="w-full max-w-4xl">
 
-          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-2xl shadow-2xl overflow-hidden">
 
             <div className="relative p-4 sm:p-6 md:p-10">
 
               {/* Header */}
               <div className="text-center mb-8">
-                <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-600 to-primary-700 rounded-2xl shadow-xl mb-4">
+                <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-600 to-primary-700 rounded-xl shadow-xl mb-4">
                   <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                   </svg>
@@ -174,7 +174,7 @@ const Register = () => {
                   <button
                     type="button"
                     onClick={() => setShowRegistrationForm(true)}
-                    className="w-full py-4 bg-primary-600 text-white font-bold rounded-xl shadow-md hover:bg-primary-700 transition"
+                    className="w-full py-4 bg-primary-600 text-white font-bold rounded-lg shadow-md hover:bg-primary-700 transition"
                   >
                     Continue to Registration
                   </button>
@@ -188,7 +188,7 @@ const Register = () => {
 
               {/* Error */}
               {showRegistrationForm && error && (
-                <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-lg flex items-start space-x-3">
+                <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-xl flex items-start space-x-3">
                   <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                   </svg>
@@ -205,7 +205,7 @@ const Register = () => {
                 {formData.role === 'student' && (
                   <>
                     {/* Student Details */}
-                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Student Details</h3>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -315,7 +315,7 @@ const Register = () => {
                     </div>
 
                     {/* Parent Info */}
-                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Parent / Guardian Information</h3>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -370,7 +370,7 @@ const Register = () => {
                       </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
+                    <div className="bg-white rounded-xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                       <h3 className="text-xl font-bold text-primary-700 mb-4">Proof of Enrollment</h3>
                       <div>
                         <label className="block font-semibold mb-1">School ID *</label>
@@ -393,7 +393,7 @@ const Register = () => {
                 {/* Guidance Counselor form removed: counselors will receive provisioned accounts */}
 
                 {/* Username + Password */}
-                <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
+                <div className="bg-white rounded-xl p-4 sm:p-6 shadow-md border-2 border-primary-100">
                   <h3 className="text-xl font-bold text-primary-700 mb-4">Login Credentials</h3>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -497,7 +497,7 @@ const Register = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-4 bg-primary-600 text-white font-bold rounded-xl shadow-md hover:bg-primary-700 disabled:opacity-50"
+                  className="w-full py-4 bg-primary-600 text-white font-bold rounded-lg shadow-md hover:bg-primary-700 disabled:opacity-50"
                 >
                   {loading ? 'Creating Account...' : 'Create Account'}
                 </button>

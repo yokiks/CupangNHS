@@ -95,15 +95,15 @@ const Revalidation = () => {
   return (
     <PageBackground>
       <Navbar />
-      <main className="flex-grow container mx-auto px-3 py-6 sm:px-4 md:py-14">
-        <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-xl p-5 sm:p-8 md:p-12">
+      <main className="page-main">
+        <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-xl p-5 sm:p-8 md:p-12">
           <h1 className="text-2xl sm:text-3xl font-bold text-primary-700 mb-4">Enrollment Revalidation Required</h1>
           <p className="text-gray-600 mb-6">
             Your account requires enrollment revalidation before you can submit concerns. Upload your updated school ID or enrollment proof below.
           </p>
 
           <div className="space-y-4 mb-8">
-            <div className="rounded-2xl border border-gray-200 p-4 sm:p-5 bg-gray-50">
+            <div className="rounded-xl border border-gray-200 p-4 sm:p-5 bg-gray-50">
               <h2 className="font-semibold text-gray-900 mb-2">Registration Summary</h2>
               {summaryLoading ? (
                 <p className="text-gray-500">Loading enrollment summary...</p>
@@ -143,7 +143,7 @@ const Revalidation = () => {
             </div>
 
             {summary?.note && (
-              <div className={`rounded-2xl border p-5 text-sm ${
+              <div className={`rounded-xl border p-5 text-sm ${
                 summary.canSubmit
                   ? 'border-primary-100 bg-primary-50 text-primary-700'
                   : 'border-yellow-200 bg-yellow-50 text-yellow-800'
@@ -154,7 +154,7 @@ const Revalidation = () => {
             )}
 
             {submittedRequest && (
-              <div className="rounded-2xl border border-green-200 bg-green-50 p-5 text-green-800">
+              <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-green-800">
                 <p className="font-semibold">Revalidation request submitted</p>
                 <p className="mt-1 text-sm">
                   School Year: {submittedRequest.schoolYear?.label || 'Active school year'}
@@ -176,7 +176,7 @@ const Revalidation = () => {
                       id="gradeLevel"
                       value={gradeLevel}
                       onChange={(e) => setGradeLevel(e.target.value)}
-                      className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-700"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-700"
                     >
                       {Array.from(
                         {
@@ -199,7 +199,7 @@ const Revalidation = () => {
                       value={gradeLevel ? `Grade ${gradeLevel}` : ''}
                       readOnly
                       placeholder="Loaded from your previous enrollment"
-                      className="w-full rounded-xl border border-gray-300 bg-gray-100 px-4 py-3 text-gray-700"
+                      className="w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-gray-700"
                     />
                   )}
                   <p className="mt-2 text-xs text-gray-500">
@@ -220,7 +220,7 @@ const Revalidation = () => {
                     onChange={(e) => setSection(e.target.value)}
                     placeholder="Enter section"
                     maxLength={50}
-                    className="w-full rounded-xl border border-gray-300 px-4 py-3 text-gray-700"
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-700"
                   />
                 </div>
               </div>
@@ -240,14 +240,14 @@ const Revalidation = () => {
               <button
                 type="submit"
                 disabled={submitting || summaryLoading || Boolean(submittedRequest)}
-                className="w-full py-4 bg-primary-600 text-white font-bold rounded-xl shadow-lg hover:bg-primary-700 disabled:opacity-50"
+                className="w-full py-4 bg-primary-600 text-white font-bold rounded-lg shadow-lg hover:bg-primary-700 disabled:opacity-50"
               >
                 {submitting ? 'Submitting...' : submittedRequest ? 'Submitted for Review' : 'Upload and Request Approval'}
               </button>
             </form>
           </div>
 
-          <div className="rounded-2xl border border-primary-100 bg-primary-50 p-5 text-sm text-primary-700">
+          <div className="rounded-xl border border-primary-100 bg-primary-50 p-5 text-sm text-primary-700">
             <p className="font-semibold">Note:</p>
             <p>
               After you upload your updated document, the guidance counselor will review it and approve your account again.

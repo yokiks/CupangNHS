@@ -217,7 +217,7 @@ const Dashboard = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow container mx-auto px-4 py-6 md:py-12">
+      <main className="page-main">
         <div className="mb-6 md:mb-8">
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-primary-600 mb-2">
             {user?.role !== 'student' ? `Welcome, ${user?.firstName} ${user?.lastName}!` : 'Submit and track your concerns'}
@@ -253,7 +253,7 @@ const Dashboard = () => {
                     ) : (
                       <span>{user.firstName?.[0]}{user.lastName?.[0]}</span>
                     )}
-                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black bg-opacity-55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
                       <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                       Upload
                     </span>
@@ -340,7 +340,7 @@ const Dashboard = () => {
                 )}
               </>
             ) : (
-              <div className="rounded-3xl border border-yellow-200 bg-yellow-50 p-6 text-yellow-800">
+              <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-6 text-yellow-800">
                 {user.accountStatus === 'pending_revalidation' && (
                   <p>Your account requires enrollment revalidation before you can submit concerns. Please update your school ID or enrollment information.</p>
                 )}
@@ -434,8 +434,8 @@ const Dashboard = () => {
       )}
 
       {showPhotoModal && user?.role === 'student' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Profile Picture</h2>
               <button
@@ -451,7 +451,7 @@ const Dashboard = () => {
             </div>
 
             <div className="mt-5 flex justify-center">
-              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-2xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                 {user.profilePhotoUrl ? (
                   <img
                     src={user.profilePhotoUrl}
@@ -470,7 +470,7 @@ const Dashboard = () => {
                   type="button"
                   onClick={handleRemoveProfilePhoto}
                   disabled={removingPhoto}
-                  className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   {removingPhoto ? 'Removing...' : 'Remove Picture'}
                 </button>
@@ -481,8 +481,8 @@ const Dashboard = () => {
       )}
 
       {cropImageUrl && user?.role === 'student' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Crop Picture</h2>
               <button
@@ -498,7 +498,7 @@ const Dashboard = () => {
             </div>
 
             <div className="mt-5 flex justify-center">
-              <div className="aspect-square w-full max-w-72 overflow-hidden rounded-3xl bg-primary-100 sm:max-w-80">
+              <div className="aspect-square w-full max-w-72 overflow-hidden rounded-2xl bg-primary-100 sm:max-w-80">
                 <img
                   src={cropImageUrl}
                   alt="Profile crop preview"
@@ -508,7 +508,7 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-gray-200 bg-gray-50 p-4">
+            <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
               <label htmlFor="profileCropScale" className="block text-sm font-semibold text-gray-700">
                 Zoom
               </label>
@@ -526,14 +526,14 @@ const Dashboard = () => {
                 <button
                   type="button"
                   onClick={() => setCropRotation((rotation) => rotation - 90)}
-                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
                   Rotate Left
                 </button>
                 <button
                   type="button"
                   onClick={() => setCropRotation((rotation) => rotation + 90)}
-                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
                   Rotate Right
                 </button>
@@ -543,7 +543,7 @@ const Dashboard = () => {
                     setCropScale(1)
                     setCropRotation(0)
                   }}
-                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
                   Reset
                 </button>
@@ -555,7 +555,7 @@ const Dashboard = () => {
                 type="button"
                 onClick={handleCropAndUpload}
                 disabled={uploadingPhoto}
-                className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {uploadingPhoto ? 'Uploading...' : 'Save Picture'}
               </button>

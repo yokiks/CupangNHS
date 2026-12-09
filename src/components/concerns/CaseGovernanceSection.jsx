@@ -108,7 +108,7 @@ const CaseGovernanceSection = () => {
     <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
       <h3 className="text-sm font-bold uppercase tracking-wide text-indigo-900">{specializedStaffAvailable ? 'Special access and procedure checkpoints' : 'Procedure checklist and audit trail'}</h3>
       <p className="mt-1 text-xs text-indigo-800">{specializedStaffAvailable ? 'Use this section only when a case needs a specialized staff member or a procedure checklist.' : 'Complete the required checklist items for confirmed procedures before closing the case.'}</p>
-      {routingSuggestion && <div className="mt-3 rounded-lg border border-indigo-200 bg-white p-3 text-sm"><p className="font-semibold text-indigo-900">Automatic routing suggestion</p><p className="mt-1 text-xs text-gray-700">The system selected <b>{routingSuggestion.name}</b> from the case category/classification. Review the suggested reference and confirm the procedure in the Assessment tab before completing checkpoints.</p>{routingSuggestion.referenceCode && <p className="mt-1 text-xs text-gray-600">Reference: {routingSuggestion.referenceCode}</p>}{specializedStaffAvailable && <p className="mt-1 text-xs font-semibold text-amber-700">Specialized access is never granted automatically; approve only the minimum necessary staff access.</p>}</div>}
+      {routingSuggestion && <div className="mt-3 rounded-xl border border-indigo-200 bg-white p-3 text-sm"><p className="font-semibold text-indigo-900">Automatic routing suggestion</p><p className="mt-1 text-xs text-gray-700">The system selected <b>{routingSuggestion.name}</b> from the case category/classification. Review the suggested reference and confirm the procedure in the Assessment tab before completing checkpoints.</p>{routingSuggestion.referenceCode && <p className="mt-1 text-xs text-gray-600">Reference: {routingSuggestion.referenceCode}</p>}{specializedStaffAvailable && <p className="mt-1 text-xs font-semibold text-amber-700">Specialized access is never granted automatically; approve only the minimum necessary staff access.</p>}</div>}
 
       {staff.length > 0 && <div className="mt-4 grid gap-3 md:grid-cols-3">
         <select disabled={!staff.length} value={selectedUserId} onChange={event => setSelectedUserId(event.target.value)} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm disabled:bg-gray-100">
@@ -121,7 +121,7 @@ const CaseGovernanceSection = () => {
 
       <div className="mt-3 space-y-2">
         {grants.filter(item => !item.revokedAt).map(item => (
-          <div key={item.id} className="flex flex-col justify-between gap-2 rounded-lg border border-indigo-100 bg-white p-3 text-sm sm:flex-row sm:items-center">
+          <div key={item.id} className="flex flex-col justify-between gap-2 rounded-xl border border-indigo-100 bg-white p-3 text-sm sm:flex-row sm:items-center">
             <div><span className="font-semibold">{item.userName}</span> <span className="text-gray-500">({item.accessRole.replaceAll('_', ' ')})</span><div className="text-xs text-gray-600">{item.scopes.join(', ')}</div></div>
             <button type="button" onClick={() => revokeAccess(item.id)} className="text-xs font-bold text-red-700">Revoke</button>
           </div>
@@ -135,7 +135,7 @@ const CaseGovernanceSection = () => {
         </select>
         <div className="mt-2 space-y-2">
           {checkpoints.length ? checkpoints.map(item => (
-            <label key={item.template_id} className="flex cursor-pointer gap-3 rounded-lg border border-indigo-100 bg-white p-3 text-sm">
+            <label key={item.template_id} className="flex cursor-pointer gap-3 rounded-xl border border-indigo-100 bg-white p-3 text-sm">
               <input type="checkbox" checked={item.completed} onChange={() => toggleCheckpoint(item)} className="mt-1" />
               <span><span className="font-semibold text-gray-900">{item.label}</span>{item.completion_note && <span className="mt-1 block text-xs text-gray-600">{item.completion_note}</span>}</span>
             </label>

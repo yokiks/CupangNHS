@@ -85,7 +85,7 @@ const PendingRegistrations = ({ refreshKey }) => {
         <>
           <div className="space-y-4">
             {pagedRegistrations.map((registration) => (
-              <div key={registration.id} className="rounded-2xl border border-gray-200 p-4 shadow-sm sm:rounded-3xl sm:p-5">
+              <div key={registration.id} className="rounded-xl border border-gray-200 p-4 shadow-sm sm:p-5">
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                   <div>
                     <p className="text-sm text-gray-500">Username: {registration.username}</p>
@@ -108,12 +108,12 @@ const PendingRegistrations = ({ refreshKey }) => {
                         type="button"
                         onClick={() => openStoredFile('school-id-proofs', registration.schoolIdProofPath, registration.schoolIdProofName || 'enrollment-document')
                           .catch((error) => showToast(error.message, 'error'))}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Registration School ID / Enrollment Proof
                       </button>
                     ) : (
-                      <span className="inline-flex px-4 py-2 rounded-xl bg-yellow-100 text-yellow-700">No document uploaded</span>
+                      <span className="inline-flex px-4 py-2 rounded-lg bg-yellow-100 text-yellow-700">No document uploaded</span>
                     )}
                     {registration.schoolIdProofName && (
                       <p className="text-xs text-gray-500">{registration.schoolIdProofName}</p>
@@ -127,7 +127,7 @@ const PendingRegistrations = ({ refreshKey }) => {
                     type="button"
                     onClick={() => handleApprove(registration.id)}
                     disabled={actionLoading === `approve-${registration.id}`}
-                    className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-50"
+                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
                   >
                     {actionLoading === `approve-${registration.id}` ? 'Approving...' : 'Approve'}
                   </button>
@@ -135,7 +135,7 @@ const PendingRegistrations = ({ refreshKey }) => {
                     type="button"
                     onClick={() => handleReject(registration.id)}
                     disabled={actionLoading === `reject-${registration.id}`}
-                    className="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50"
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                   >
                     {actionLoading === `reject-${registration.id}` ? 'Rejecting...' : 'Reject'}
                   </button>

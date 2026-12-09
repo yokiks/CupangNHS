@@ -45,7 +45,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
         <div className="bg-white rounded-xl p-8 text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading concern details...</p>
@@ -97,8 +97,8 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
-      <div role="dialog" aria-modal="true" aria-label="Concern details" className="bg-white shadow-2xl w-full max-w-3xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-xl">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-4">
+      <div role="dialog" aria-modal="true" aria-label="Concern details" className="bg-white shadow-2xl w-full max-w-3xl h-full overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
         <div className="sticky top-0 bg-white border-b border-gray-200 px-4 py-3 sm:p-6 flex justify-between items-center gap-3 z-10">
           <h2 className="text-lg sm:text-xl font-bold text-primary-600">Concern Details</h2>
           <button
@@ -111,9 +111,9 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
         <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Title & Status */}
-          <div className="flex justify-between items-start">
+          <div className="flex justify-between items-start gap-3">
             <h3 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-gray-800">{concern.title}</h3>
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ml-3 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
+            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
               {stageLabel(currentStage)}
             </span>
           </div>
@@ -134,23 +134,23 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
           {/* Info Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div className="flex gap-2 border-b border-gray-100 pb-2">
-              <span className="font-semibold text-primary-700 min-w-[120px]">Category:</span>
+            <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+              <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Category:</span>
               <span>{concern.categoryLabel || concern.category}</span>
             </div>
             {concern.otherCategoryDetail && (
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[120px]">Specified as:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Specified as:</span>
                 <span>{concern.otherCategoryDetail}</span>
               </div>
             )}
-            <div className="flex gap-2 border-b border-gray-100 pb-2">
-              <span className="font-semibold text-primary-700 min-w-[120px]">Date Submitted:</span>
+            <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+              <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Date Submitted:</span>
               <span>{new Date(concern.createdAt).toLocaleDateString()}</span>
             </div>
             {concern.updatedAt && (
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[120px]">Last Updated:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Last Updated:</span>
                 <span>{new Date(concern.updatedAt).toLocaleDateString()}</span>
               </div>
             )}
@@ -159,16 +159,16 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
           {/* Description */}
           <section>
             <h4 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">DESCRIPTION</h4>
-            <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap text-sm">
+            <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 whitespace-pre-wrap text-sm">
               {concern.description}
             </div>
           </section>
 
-          {disposition?.closure && <section className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm"><h4 className="font-bold text-green-900">Case closing summary</h4><p className="mt-2 whitespace-pre-wrap">{disposition.closure.studentSafeSummary}</p><p className="mt-1 text-xs text-gray-600">Closed {new Date(disposition.closure.closedAt).toLocaleString()}</p></section>}
+          {disposition?.closure && <section className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm"><h4 className="font-bold text-green-900">Case closing summary</h4><p className="mt-2 whitespace-pre-wrap">{disposition.closure.studentSafeSummary}</p><p className="mt-1 text-xs text-gray-600">Closed {new Date(disposition.closure.closedAt).toLocaleString()}</p></section>}
 
-          {disposition && !['closed', 'withdrawn'].includes(disposition.lifecycleStage) && !disposition.withdrawalRequests?.some(item => item.decision === 'pending') && <section className="rounded-lg border border-violet-200 bg-violet-50 p-4 text-sm"><h4 className="font-bold text-violet-900">Request withdrawal</h4><p className="mt-1 text-gray-700">A request does not delete the school case history. Authorized Guidance Office personnel will review it.</p><button onClick={requestWithdrawal} className="mt-2 rounded bg-violet-700 px-3 py-2 text-xs font-bold text-white">Submit withdrawal request</button></section>}
+          {disposition && !['closed', 'withdrawn'].includes(disposition.lifecycleStage) && !disposition.withdrawalRequests?.some(item => item.decision === 'pending') && <section className="rounded-lg border border-violet-200 bg-violet-50 p-4 text-sm"><h4 className="font-bold text-violet-900">Request withdrawal</h4><p className="mt-1 text-gray-700">A request does not delete the school case history. Authorized Guidance Office personnel will review it.</p><button onClick={requestWithdrawal} className="mt-2 rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white">Submit withdrawal request</button></section>}
 
-          {disposition?.withdrawalRequests?.length > 0 && <section className="rounded-lg border border-violet-200 bg-white p-4 text-sm"><h4 className="font-bold text-violet-900">Withdrawal request history</h4>{disposition.withdrawalRequests.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p>{item.reason}</p><p className="text-xs font-bold">Decision: {formatLabel(item.decision)}</p>{item.studentDecisionNote && <p className="text-xs text-gray-600">{item.studentDecisionNote}</p>}</div>)}</section>}
+          {disposition?.withdrawalRequests?.length > 0 && <section className="rounded-xl border border-violet-200 bg-white p-4 text-sm"><h4 className="font-bold text-violet-900">Withdrawal request history</h4>{disposition.withdrawalRequests.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p>{item.reason}</p><p className="text-xs font-bold">Decision: {formatLabel(item.decision)}</p>{item.studentDecisionNote && <p className="text-xs text-gray-600">{item.studentDecisionNote}</p>}</div>)}</section>}
 
           {/* Attachments */}
           {files && files.length > 0 && (
@@ -180,7 +180,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                     type="button"
                     key={f.id}
                     onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to download attachment.'), 'error'))}
-                    className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded"
+                    className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded-lg"
                   >
                     {f.name} ({(f.size / 1024).toFixed(1)} KB)
                   </button>
@@ -194,15 +194,15 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
             <h4 className="text-sm font-bold text-white bg-cyan-700 px-3 py-2 mb-3">GUIDANCE FOLLOW-UP APPOINTMENTS</h4>
             <div className="space-y-2">{followUps.map(item => {
               const active = ['scheduled', 'due'].includes(item.status)
-              return <div key={item.id} className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm">
+              return <div key={item.id} className="rounded-xl border border-cyan-200 bg-cyan-50 p-3 text-sm">
                 <p className="font-bold">{item.contactType}</p>
                 <p>{item.studentNote}</p>
                 <p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {formatLabel(item.status)}</p>
                 {item.studentResponse === 'confirmed' && <p className="mt-2 text-xs font-bold text-green-700">✓ You confirmed this appointment.</p>}
                 {item.studentResponse === 'reschedule_requested' && <p className="mt-2 text-xs font-bold text-amber-700">You asked for a new schedule: “{item.studentResponseNote}”. The Guidance Office will update the appointment.</p>}
                 {active && item.dueAt && <div className="mt-2 flex flex-wrap gap-2">
-                  {item.studentResponse !== 'confirmed' && <button type="button" onClick={() => respondToFollowUp(item, 'confirmed')} className="rounded bg-green-600 px-3 py-1 text-xs font-bold text-white">I will attend</button>}
-                  <button type="button" onClick={() => respondToFollowUp(item, 'reschedule_requested')} className="rounded border border-amber-500 bg-white px-3 py-1 text-xs font-bold text-amber-800">Request another schedule</button>
+                  {item.studentResponse !== 'confirmed' && <button type="button" onClick={() => respondToFollowUp(item, 'confirmed')} className="rounded-lg bg-green-600 px-3 py-1 text-xs font-bold text-white">I will attend</button>}
+                  <button type="button" onClick={() => respondToFollowUp(item, 'reschedule_requested')} className="rounded-lg border border-amber-500 bg-white px-3 py-1 text-xs font-bold text-amber-800">Request another schedule</button>
                 </div>}
               </div>
             })}</div>
@@ -241,23 +241,23 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                 {data.report.adminNotes && (
                   <div>
                     <span className="font-semibold text-primary-700 block mb-1">Notes:</span>
-                    <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">{data.report.adminNotes}</div>
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 whitespace-pre-wrap">{data.report.adminNotes}</div>
                   </div>
                 )}
                 {data.report.recommendations && (
                   <div>
                     <span className="font-semibold text-primary-700 block mb-1">Recommendations:</span>
-                    <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">{data.report.recommendations}</div>
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 whitespace-pre-wrap">{data.report.recommendations}</div>
                   </div>
                 )}
                 {data.report.closingRemarks && (
                   <div>
                     <span className="font-semibold text-primary-700 block mb-1">Closing Remarks:</span>
-                    <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">{data.report.closingRemarks}</div>
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 whitespace-pre-wrap">{data.report.closingRemarks}</div>
                   </div>
                 )}
-                <div className="flex gap-2 border-b border-gray-100 pb-2">
-                  <span className="font-semibold text-primary-700 min-w-[140px]">Follow-up Required:</span>
+                <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                  <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Follow-up Required:</span>
                   <span>{data.report.followUpRequired ? 'Yes' : 'No'}</span>
                 </div>
               </div>

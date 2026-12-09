@@ -61,7 +61,7 @@ const FormDialog = ({ title, description, fields = [], submitLabel = 'Save', can
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !submitting) onDone(null) }}>
-      <form ref={formRef} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="form-dialog-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-2xl">
+      <form ref={formRef} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="form-dialog-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <h3 id="form-dialog-title" className="text-lg font-bold text-gray-900">{title}</h3>
         {description && <p className="mt-1 text-sm text-gray-600">{description}</p>}
 

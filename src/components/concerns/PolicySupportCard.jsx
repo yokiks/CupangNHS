@@ -48,8 +48,8 @@ const PolicySupportCard = ({ categoryKey, globalPolicyReferences = [] }) => {
   if (loading) {
     return (
       <div className="rounded-xl border border-blue-200 bg-blue-50 p-4" role="status">
-        <div className="h-4 w-44 animate-pulse rounded bg-blue-200" />
-        <div className="mt-2 h-3 w-full animate-pulse rounded bg-blue-100" />
+        <div className="h-4 w-44 animate-pulse rounded-lg bg-blue-200" />
+        <div className="mt-2 h-3 w-full animate-pulse rounded-lg bg-blue-100" />
         <span className="sr-only">Loading support information</span>
       </div>
     )

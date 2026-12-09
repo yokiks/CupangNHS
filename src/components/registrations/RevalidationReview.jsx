@@ -114,13 +114,13 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
       </div>
 
       {loadWarning && (
-        <div className="mb-6 rounded-2xl border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800">
+        <div className="mb-6 rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800">
           {loadWarning}
         </div>
       )}
 
       {studentsAwaitingSubmission.length > 0 && (
-        <div className="mb-6 rounded-2xl border border-yellow-200 bg-yellow-50 p-5">
+        <div className="mb-6 rounded-xl border border-yellow-200 bg-yellow-50 p-5">
           <h3 className="font-semibold text-yellow-900">Awaiting Student Submission</h3>
           <p className="mt-1 text-sm text-yellow-800">
             These students are marked for revalidation but have not uploaded their updated enrollment details yet.
@@ -161,7 +161,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
           </div>
           <div className="space-y-4">
             {pagedRequests.map((request) => (
-              <div key={request.id} className="rounded-2xl border border-gray-200 p-4 shadow-sm sm:rounded-3xl sm:p-5">
+              <div key={request.id} className="rounded-xl border border-gray-200 p-4 shadow-sm sm:p-5">
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm text-gray-500">Username: {request.student.username}</p>
@@ -193,12 +193,12 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                         type="button"
                         onClick={() => openStoredFile('school-id-proofs', request.schoolIdProofPath, request.schoolIdProofName || 'enrollment-document')
                           .catch((error) => showToast(error.message, 'error'))}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 hover:bg-primary-50"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Updated School ID / Enrollment Proof
                       </button>
                     ) : (
-                      <span className="inline-flex px-4 py-2 rounded-xl bg-yellow-100 text-yellow-700">
+                      <span className="inline-flex px-4 py-2 rounded-lg bg-yellow-100 text-yellow-700">
                         No document uploaded
                       </span>
                     )}
@@ -209,13 +209,13 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                 </div>
 
                 <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
                     <p className="text-sm font-semibold text-gray-700 mb-1">Previous Enrollment</p>
                     <p className="text-gray-900">
                       {formatGradeSection(request.previousGradeLevel, request.previousSection)}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-primary-200 bg-primary-50 p-4">
+                  <div className="rounded-xl border border-primary-200 bg-primary-50 p-4">
                     <p className="text-sm font-semibold text-primary-700 mb-1">
                       Updated Grade Level / Section
                     </p>
@@ -231,7 +231,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                 </div>
 
                 {(request.reviewType === 'catch_up' || request.reviewType === 'guidance_manual') && (
-                  <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800">
+                  <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800">
                     {request.reviewType === 'guidance_manual'
                       ? 'Guidance enabled this manual revalidation. Verify the uploaded proof before approval.'
                       : 'This request includes a grade catch-up. Verify the uploaded proof before approval.'}
@@ -243,7 +243,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                     type="button"
                     onClick={() => handleApprove(request.id)}
                     disabled={actionLoading === `approve-${request.id}`}
-                    className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-50"
+                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
                   >
                     {actionLoading === `approve-${request.id}` ? 'Approving...' : 'Approve'}
                   </button>
@@ -251,7 +251,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                     type="button"
                     onClick={() => handleReject(request.id)}
                     disabled={actionLoading === `reject-${request.id}`}
-                    className="px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50"
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                   >
                     {actionLoading === `reject-${request.id}` ? 'Rejecting...' : 'Reject'}
                   </button>

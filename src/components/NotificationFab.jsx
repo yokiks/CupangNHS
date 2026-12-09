@@ -45,6 +45,15 @@ const NotificationFab = ({ visible = true }) => {
     refresh()
   }, [])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open])
+
   const refresh = async (withPanel = false) => {
     try {
       setLoading(withPanel)
@@ -87,7 +96,7 @@ const NotificationFab = ({ visible = true }) => {
             className="fixed inset-0 z-30 bg-black/0"
             onClick={() => setOpen(false)}
           />
-          <div className="fixed bottom-20 right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] sm:bottom-24 sm:right-6">
+          <div className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)] right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] sm:bottom-24 sm:right-6">
             <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
               <div className="p-4 flex items-center justify-between bg-gradient-to-r from-primary-50 to-white">
                 <div className="flex items-center gap-2">
@@ -101,47 +110,52 @@ const NotificationFab = ({ visible = true }) => {
                 <div className="flex items-center gap-2">
                   {unreadCount > 0 && (
                     <button
+                      type="button"
                       onClick={markAllAsRead}
-                      className="text-xs font-semibold text-primary-600 hover:text-primary-700"
+                      className="min-h-[40px] rounded-lg px-3 text-xs font-semibold text-primary-600 transition hover:bg-primary-50 hover:text-primary-700"
                     >
                       Mark all read
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={() => refresh(true)}
-                    className="text-xs text-gray-500 hover:text-gray-700"
-                    aria-label="Refresh"
+                    className="min-h-[40px] rounded-lg px-3 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
+                    aria-label="Refresh notifications"
                   >
                     {loading ? 'Refreshing…' : 'Refresh'}
                   </button>
                 </div>
               </div>
-              <div className="max-h-96 overflow-y-auto">
+              <div className="max-h-[min(24rem,60dvh)] overflow-y-auto">
                 {notifications.length === 0 ? (
                   <p className="p-6 text-center text-gray-500 text-sm">You have no notifications yet.</p>
                 ) : (
                   notifications.map((n) => (
-                    <div
+                    <button
+                      type="button"
                       key={n.id}
                       onClick={() => {
                         if (!n.read) markAsRead(n.id)
                       }}
-                      className={`px-4 py-3 border-b cursor-pointer transition ${n.urgent
+                      className={`block w-full text-left px-4 py-3 border-b cursor-pointer transition ${n.urgent
                         ? 'border-red-200 bg-red-50 hover:bg-red-100'
                         : !n.read ? 'border-gray-100 bg-primary-50/60 hover:bg-primary-50' : 'border-gray-100 hover:bg-gray-50'
                         }`}
                     >
-                      <div className="flex items-start gap-3">
-                        <div className={`mt-1 w-2.5 h-2.5 rounded-full ${n.urgent ? 'bg-red-600' : n.read ? 'bg-gray-300' : 'bg-primary-500'}`} />
-                        <div className="flex-1">
+                      {/* Spans, not divs/ps: a button may only hold phrasing content. */}
+                      <span className="flex items-start gap-3">
+                        <span aria-hidden="true" className={`mt-1 block shrink-0 w-2.5 h-2.5 rounded-full ${n.urgent ? 'bg-red-600' : n.read ? 'bg-gray-300' : 'bg-primary-500'}`} />
+                        <span className="block flex-1">
                           {n.urgent && <span className="mb-1 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">URGENT</span>}
-                          <p className={`text-sm ${STATUS_TEXT_COLORS[getNotificationStatus(n)]}`}>{n.message}</p>
-                          <p className="text-[11px] text-gray-500 mt-1">
+                          <span className={`block text-sm ${STATUS_TEXT_COLORS[getNotificationStatus(n)]}`}>{n.message}</span>
+                          <span className="block text-[11px] text-gray-500 mt-1">
                             {new Date(n.createdAt).toLocaleString()}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                          </span>
+                          {!n.read && <span className="sr-only">Unread. Select to mark as read.</span>}
+                        </span>
+                      </span>
+                    </button>
                   ))
                 )}
               </div>
@@ -151,9 +165,11 @@ const NotificationFab = ({ visible = true }) => {
       )}
 
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="fixed bottom-4 right-4 z-40 w-14 h-14 sm:bottom-6 sm:right-6 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
-        aria-label="Open notifications"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 w-14 h-14 sm:bottom-6 sm:right-6 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        aria-expanded={open}
       >
         <div className="relative w-full h-full flex items-center justify-center">
           <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">

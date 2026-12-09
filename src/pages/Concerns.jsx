@@ -14,14 +14,14 @@ const Concerns = () => {
     <PageBackground>
       <Navbar />
       
-      <main className="flex-grow container mx-auto px-4 py-16 md:py-24">
+      <main className="page-main">
         {/* Hero Section with Enhanced Design */}
         <div className="text-center mb-20 relative">
           <div className="absolute inset-0 bg-gradient-to-r from-primary-100 via-primary-50 to-primary-100 rounded-full opacity-30 blur-3xl"></div>
           
           <div className="relative">
             {/* Icon Badge */}
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-primary-500 to-primary-700 rounded-2xl shadow-2xl mb-8 transform hover:rotate-6 transition-transform duration-300">
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl shadow-2xl mb-8 transform hover:rotate-6 transition-transform duration-300">
               <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
               </svg>
@@ -86,7 +86,7 @@ const Concerns = () => {
 
         {/* Main Action Card */}
         <div className="max-w-2xl mx-auto">
-          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-2xl shadow-2xl overflow-hidden">
             {/* Decorative Elements */}
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary-200 rounded-full -mr-32 -mt-32 opacity-20"></div>
             <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-300 rounded-full -ml-24 -mb-24 opacity-20"></div>
@@ -113,7 +113,7 @@ const Concerns = () => {
                     <div className="absolute inset-0 bg-gradient-to-r from-primary-600 to-primary-700 rounded-2xl transform group-hover:scale-105 transition-transform duration-300"></div>
                     <div className="relative bg-gradient-to-r from-primary-600 to-primary-700 rounded-2xl shadow-xl hover:shadow-2xl transition-shadow duration-300 p-8">
                       <div className="flex flex-col items-center text-center">
-                        <div className="w-14 h-14 bg-white bg-opacity-20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-opacity-30 transition-all duration-300">
+                        <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-white/30 transition-all duration-300">
                           <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                           </svg>
@@ -140,7 +140,7 @@ const Concerns = () => {
                     <div className="absolute inset-0 bg-gradient-to-r from-primary-600 to-primary-700 rounded-2xl transform group-hover:scale-105 transition-transform duration-300"></div>
                     <div className="relative bg-gradient-to-r from-primary-600 to-primary-700 rounded-2xl shadow-xl hover:shadow-2xl transition-shadow duration-300 p-8">
                       <div className="flex flex-col items-center text-center">
-                        <div className="w-14 h-14 bg-white bg-opacity-20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-opacity-30 transition-all duration-300">
+                        <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-white/30 transition-all duration-300">
                           <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
                           </svg>
@@ -161,7 +161,7 @@ const Concerns = () => {
                     <div className="absolute inset-0 bg-gradient-to-r from-primary-700 to-primary-800 rounded-2xl transform group-hover:scale-105 transition-transform duration-300"></div>
                     <div className="relative bg-gradient-to-r from-primary-700 to-primary-800 rounded-2xl shadow-xl hover:shadow-2xl transition-shadow duration-300 p-8">
                       <div className="flex flex-col items-center text-center">
-                        <div className="w-14 h-14 bg-white bg-opacity-20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-opacity-30 transition-all duration-300">
+                        <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-white/30 transition-all duration-300">
                           <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                           </svg>

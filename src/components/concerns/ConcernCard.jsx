@@ -22,16 +22,16 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
 
   return (
     <div
-      className={`border rounded-lg p-4 hover:shadow-md transition cursor-pointer ${
+      className={`border rounded-xl p-4 hover:shadow-md transition cursor-pointer ${
         concern.immediateActionRequired && !concern.urgentAlert?.acknowledged
           ? 'border-red-400 bg-red-50/30'
           : 'border-gray-200'
       }`}
       onClick={() => onViewReport?.(concern)}
     >
-      <div className="flex justify-between items-start mb-2">
-        <div className="flex-1">
-          <h3 className="text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
+      <div className="flex justify-between items-start gap-3 mb-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
           {concern.unreadMessages > 0 && (
             <span className="mb-2 mr-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white" aria-label={`${concern.unreadMessages} new message${concern.unreadMessages > 1 ? 's' : ''}`}>
               ✉ {concern.unreadMessages} new message{concern.unreadMessages > 1 ? 's' : ''}
@@ -129,14 +129,14 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
               <>
                 <button
                   onClick={() => onViewReport?.(concern)}
-                  className="px-3 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition font-semibold"
+                  className="px-3 py-1 text-xs bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold"
                 >
                   View / Review
                 </button>
                 {canArchive && <button
                     onClick={() => onDelete?.(concern.id)}
                     disabled={isDeleting}
-                    className="px-3 py-1 text-xs bg-slate-800 text-white rounded hover:bg-slate-900 transition disabled:opacity-50 flex items-center gap-1"
+                    className="px-3 py-1 text-xs bg-gray-800 text-white rounded-lg hover:bg-gray-900 transition disabled:opacity-50 flex items-center gap-1"
                   >
                     {isDeleting && <Spinner className="h-3 w-3" />}
                     {isDeleting ? 'Archiving...' : 'Archive record'}
@@ -148,7 +148,7 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
                 <button
                   onClick={() => onRestore?.(concern.id)}
                   disabled={isRestoring}
-                  className="px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700 transition disabled:opacity-50 flex items-center gap-1"
+                  className="px-3 py-1 text-xs bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition disabled:opacity-50 flex items-center gap-1"
                 >
                   {isRestoring && <Spinner className="h-3 w-3" />}
                   {isRestoring ? 'Restoring...' : 'Restore'}

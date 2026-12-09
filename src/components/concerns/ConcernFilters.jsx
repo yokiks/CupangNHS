@@ -115,12 +115,12 @@ const ConcernFilters = ({
               placeholder="Search title, description, student, or ID..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-4 py-3 pr-10 focus:border-primary-500 focus:ring-2 focus:ring-primary-200"
+              className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-10 focus:border-primary-500 focus:ring-2 focus:ring-primary-200"
               aria-label="Search concerns"
             />
             {searchQuery && <button type="button" onClick={() => onSearchChange('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 text-sm font-bold leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Clear search">x</button>}
           </div>
-          {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">Clear filters</button>}
+          {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">Clear filters</button>}
         </div>
       </div>
 

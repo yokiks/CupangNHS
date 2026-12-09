@@ -150,7 +150,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
               key={key}
               type="button"
               onClick={() => setStatusFilter(key)}
-              className={`px-4 py-2 rounded-xl font-semibold transition ${statusFilter === key ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              className={`px-4 py-2 rounded-lg font-semibold transition ${statusFilter === key ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
             >
               {key === 'all' ? 'All' : accountStatusLabel(key)}
             </button>
@@ -166,7 +166,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
         <>
           <div className="space-y-4">
             {pagedAccounts.map((account) => (
-            <div key={account.id} className="rounded-2xl border border-gray-200 p-4 shadow-sm sm:rounded-3xl sm:p-5">
+            <div key={account.id} className="rounded-xl border border-gray-200 p-4 shadow-sm sm:p-5">
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
                 <div>
                   <p className="text-sm text-gray-500">Username: {account.username}</p>
@@ -213,7 +213,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                       <button
                         type="button"
                         onClick={() => navigate(`/dashboard/student/${account.id}`)}
-                        className="w-full sm:w-auto px-4 py-2 bg-white text-primary-700 rounded-xl border border-primary-200 hover:bg-primary-50"
+                        className="w-full sm:w-auto px-4 py-2 bg-white text-primary-700 rounded-lg border border-primary-200 hover:bg-primary-50"
                       >
                         View Account
                       </button>
@@ -222,7 +222,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                           type="button"
                           onClick={() => handleRestoreAccount(account)}
                           disabled={actionLoadingId === account.id}
-                          className="w-full sm:w-auto px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 disabled:opacity-50"
+                          className="w-full sm:w-auto px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
                         >
                           {actionLoadingId === account.id ? 'Restoring...' : 'Restore to Inactive'}
                         </button>
@@ -238,14 +238,14 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                       <button
                         type="button"
                         onClick={() => navigate(`/dashboard/student/${account.id}`)}
-                        className="w-full sm:w-auto px-4 py-2 bg-white text-primary-700 rounded-xl border border-primary-200 hover:bg-primary-50"
+                        className="w-full sm:w-auto px-4 py-2 bg-white text-primary-700 rounded-lg border border-primary-200 hover:bg-primary-50"
                       >
                         View Account
                       </button>
                       <select
                         value={selectedStatus[account.id] || account.accountStatus}
                         onChange={(e) => handleStatusChange(account.id, e.target.value)}
-                        className="w-full sm:w-auto rounded-xl border border-gray-300 bg-white px-4 py-2"
+                        className="w-full sm:w-auto rounded-lg border border-gray-300 bg-white px-4 py-2"
                       >
                         {STATUS_OPTIONS.map((statusOption) => (
                           <option key={statusOption} value={statusOption}>
@@ -257,7 +257,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                         type="button"
                         onClick={() => handleUpdateStatus(account.id)}
                         disabled={actionLoadingId === account.id}
-                        className="w-full sm:w-auto px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 disabled:opacity-50"
+                        className="w-full sm:w-auto px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
                       >
                         {actionLoadingId === account.id ? 'Updating...' : 'Update'}
                       </button>
@@ -265,7 +265,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
                         type="button"
                         onClick={() => handleArchiveAccount(account)}
                         disabled={actionLoadingId === account.id}
-                        className="w-full sm:w-auto px-4 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50"
+                        className="w-full sm:w-auto px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                       >
                         {actionLoadingId === account.id ? 'Processing...' : 'Archive'}
                       </button>
@@ -282,8 +282,8 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
       )}
 
       {selectedPhotoAccount && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Student Picture</h2>
               <button
@@ -298,7 +298,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
               </button>
             </div>
             <div className="mt-5 flex justify-center">
-              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-3xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-2xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
                 {photoUrls[selectedPhotoAccount.id] ? (
                   <img
                     src={photoUrls[selectedPhotoAccount.id]}

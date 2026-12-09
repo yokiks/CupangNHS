@@ -99,7 +99,7 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
         {messages.map(item => (
           <article
             key={item.id}
-            className={`rounded-lg border p-3 text-sm ${item.internal ? 'border-amber-300 bg-amber-50' : item.mine ? 'ml-6 border-primary-200 bg-primary-50' : 'mr-6 border-gray-200 bg-gray-50'}`}
+            className={`rounded-xl border p-3 text-sm ${item.internal ? 'border-amber-300 bg-amber-50' : item.mine ? 'ml-6 border-primary-200 bg-primary-50' : 'mr-6 border-gray-200 bg-gray-50'}`}
           >
             <div className="flex flex-wrap justify-between gap-2 text-xs">
               <span className="font-bold text-gray-800">{item.mine ? 'You' : item.senderName}{item.internal && ' · Internal note'}</span>

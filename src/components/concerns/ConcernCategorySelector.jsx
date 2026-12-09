@@ -10,7 +10,7 @@ const ConcernCategorySelector = ({
   if (loading) {
     return (
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-5" role="status">
-        <div className="h-5 w-48 animate-pulse rounded bg-gray-200" />
+        <div className="h-5 w-48 animate-pulse rounded-lg bg-gray-200" />
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[1, 2, 3, 4].map(item => <div key={item} className="h-16 animate-pulse rounded-xl bg-gray-200" />)}
         </div>

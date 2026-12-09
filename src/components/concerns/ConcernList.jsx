@@ -256,8 +256,8 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
-      <section className="mb-6 rounded-2xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-slate-50 p-4 md:p-5" aria-label="Concern dashboard summary">
+    <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8">
+      <section className="mb-6 rounded-xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-gray-50 p-4 md:p-5" aria-label="Concern dashboard summary">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">Workspace overview</p>
@@ -267,7 +267,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            { key: 'total', label: 'Total', value: dashboardMetrics.total, tone: 'border-slate-200 bg-white text-slate-900' },
+            { key: 'total', label: 'Total', value: dashboardMetrics.total, tone: 'border-gray-200 bg-white text-gray-900' },
             { key: 'pending', label: 'New (not opened)', value: dashboardMetrics.pending, tone: 'border-amber-200 bg-amber-50 text-amber-900' },
             { key: 'inProgress', label: 'In progress', value: dashboardMetrics.inProgress, tone: 'border-blue-200 bg-blue-50 text-blue-900' },
             { key: 'resolved', label: 'Resolved', value: dashboardMetrics.resolved, tone: 'border-emerald-200 bg-emerald-50 text-emerald-900' },
@@ -378,7 +378,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
               { title: 'Frequent Reporters', students: frequentReporters, countKey: 'reportCount', suffix: 'raised' },
               { title: 'Frequently Involved', students: frequentlyInvolved, countKey: 'involvedCount', suffix: 'involved' },
             ].map(group => (
-              <section key={group.title} className="rounded-lg border border-amber-200 bg-white/70 p-3">
+              <section key={group.title} className="rounded-xl border border-amber-200 bg-white/70 p-3">
                 <h4 className="mb-2 text-sm font-bold text-gray-800">{group.title}</h4>
                 {group.students.length === 0 ? (
                   <p className="text-xs text-gray-600">No students reached the two-concern threshold for this school year.</p>
@@ -427,7 +427,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
                     key={concern.id}
                     type="button"
                     onClick={() => onViewReport?.(concern)}
-                    className="rounded-lg border border-red-300 bg-white p-3 text-left transition hover:bg-red-100"
+                    className="rounded-xl border border-red-300 bg-white p-3 text-left transition hover:bg-red-100"
                   >
                     <span className="block truncate text-sm font-bold text-red-900">{concern.title}</span>
                     <span className="mt-1 block text-xs text-red-700">Submitted by {concern.firstName} {concern.lastName}</span>

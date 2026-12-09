@@ -76,8 +76,8 @@ const SpecializedOperationsDashboard = () => {
   )
 }
 
-const ScopedList = ({ title, items }) => <div className="mt-4"><h3 className="text-sm font-bold uppercase text-gray-700">{title}</h3><div className="mt-2 space-y-2">{items.map(item => <div key={item.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">{Object.entries(item).filter(([key, value]) => key !== 'id' && value).map(([key, value]) => <div key={key}><b className="capitalize">{key.replaceAll('_', ' ')}:</b> {String(value)}</div>)}</div>)}</div></div>
-const MetricList = ({ title, items = [] }) => <div><h3 className="text-sm font-bold text-gray-800">{title}</h3><div className="mt-2 space-y-1">{items?.map(item => <div key={item.label} className="flex justify-between rounded bg-gray-50 px-3 py-2 text-sm"><span>{item.label}</span><b>{item.count}</b></div>)}</div></div>
+const ScopedList = ({ title, items }) => <div className="mt-4"><h3 className="text-sm font-bold uppercase text-gray-700">{title}</h3><div className="mt-2 space-y-2">{items.map(item => <div key={item.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm">{Object.entries(item).filter(([key, value]) => key !== 'id' && value).map(([key, value]) => <div key={key}><b className="capitalize">{key.replaceAll('_', ' ')}:</b> {String(value)}</div>)}</div>)}</div></div>
+const MetricList = ({ title, items = [] }) => <div><h3 className="text-sm font-bold text-gray-800">{title}</h3><div className="mt-2 space-y-1">{items?.map(item => <div key={item.label} className="flex justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm"><span>{item.label}</span><b>{item.count}</b></div>)}</div></div>
 
 export default SpecializedOperationsDashboard
 
