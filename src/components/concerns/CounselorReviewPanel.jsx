@@ -13,7 +13,7 @@ import ApplicableProceduresSection from './ApplicableProceduresSection'
 import CaseActionWorkspace from './CaseActionWorkspace'
 import FollowUpSection from './FollowUpSection'
 import MessageThread from './MessageThread'
-import { displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
+import { displayStage, historyLabel, severityLabel, stageLabel } from '../../utils/concernVocabulary'
 import CaseDispositionSection from './CaseDispositionSection'
 import CaseGovernanceSection from './CaseGovernanceSection'
 
@@ -270,7 +270,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Student</span><span className="font-bold text-primary-900">{student.firstName} {student.lastName}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Category</span><span className="font-semibold text-gray-800">{concern.categoryLabel || concern.category}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Stage</span><span className="font-semibold text-gray-800">{stageLabel(displayStage(concern, { includeArchive: true }))}</span></div>
-              <div><span className="block text-xs font-semibold uppercase text-gray-500">Severity</span><span className="font-semibold text-gray-800">{data.assessment?.severity ? data.assessment.severity.replaceAll('_', ' ') : 'Not assessed'}</span></div>
+              <div><span className="block text-xs font-semibold uppercase text-gray-500">Severity</span><span className="font-semibold text-gray-800">{data.assessment?.severity ? severityLabel(data.assessment.severity) : 'Not assessed'}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Submitted</span><span className="font-semibold text-gray-800">{new Date(concern.createdAt).toLocaleDateString()}</span></div>
               <div><span className="block text-xs font-semibold uppercase text-gray-500">Case ID</span><span className="font-semibold text-gray-800">#{concern.id}</span></div>
             </div>

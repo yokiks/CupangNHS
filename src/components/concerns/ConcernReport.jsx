@@ -1,4 +1,4 @@
-import { STAGE_LABELS, displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
+import { STAGE_LABELS, displayStage, historyLabel, humanize, severityLabel, stageLabel } from '../../utils/concernVocabulary'
 
 
 const escapeHtml = (value) => String(value ?? '')
@@ -15,7 +15,6 @@ const formatDate = (value, withTime = true) => {
   if (Number.isNaN(date.getTime())) return escapeHtml(value)
   return escapeHtml(date.toLocaleString([], withTime ? undefined : { dateStyle: 'medium' }))
 }
-const titleCase = (value) => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 const listOrPlaceholder = (items, render, placeholder = 'None recorded') =>
   items?.length ? items.map(render).join('') : `<p class="muted"><em>${placeholder}</em></p>`
 
@@ -200,9 +199,9 @@ export function openPrintableReport(data, counselorName) {
           <div class="info-grid">
             <div class="info-row"><div class="info-label">School Year:</div><div class="info-value">${escapedOrPlaceholder(concern.schoolYear?.label, 'Not assigned')}</div></div>
             <div class="info-row"><div class="info-label">Case Stage:</div><div class="info-value"><span class="badge">${escapeHtml(stageLabel(displayStage(concern)))}</span></div></div>
-            <div class="info-row"><div class="info-label">Record State:</div><div class="info-value">${escapeHtml(titleCase(concern.recordState || 'active'))}</div></div>
-            <div class="info-row"><div class="info-label">Severity:</div><div class="info-value">${escapedOrPlaceholder(titleCase(assessment?.severity), 'Not assessed')}</div></div>
-            <div class="info-row"><div class="info-label">Confidentiality:</div><div class="info-value">${escapedOrPlaceholder(titleCase(assessment?.confidentialityLevel), 'Standard')}</div></div>
+            <div class="info-row"><div class="info-label">Record State:</div><div class="info-value">${escapeHtml(humanize(concern.recordState || 'active'))}</div></div>
+            <div class="info-row"><div class="info-label">Severity:</div><div class="info-value">${escapedOrPlaceholder(severityLabel(assessment?.severity), 'Not assessed')}</div></div>
+            <div class="info-row"><div class="info-label">Confidentiality:</div><div class="info-value">${escapedOrPlaceholder(humanize(assessment?.confidentialityLevel), 'Standard')}</div></div>
             <div class="info-row"><div class="info-label">Current Owner:</div><div class="info-value">${escapedOrPlaceholder(assignment?.name, 'Not assigned')}</div></div>
             <div class="info-row"><div class="info-label">Response Due:</div><div class="info-value">${formatDate(assessment?.responseDueAt)}</div></div>
           </div>
@@ -219,7 +218,7 @@ export function openPrintableReport(data, counselorName) {
             <div class="info-row"><div class="info-label">Incident time:</div><div class="info-value">${formatDate(concern.intakeDetails?.incidentOccurredAt)}</div></div>
           </div>
           ${urgentIndicators.length ? `<div class="content-box"><strong>Triggered indicators:</strong> ${urgentIndicators.map(item => escapeHtml(typeof item === 'string' ? item : JSON.stringify(item))).join(', ')}</div>` : ''}
-          <table class="workflow-table"><tr><th>Screening item</th><th>Response</th></tr>${Object.entries(safetyResponses).map(([key, value]) => `<tr><td>${escapeHtml(titleCase(key))}</td><td>${escapeHtml(value || 'Not answered')}</td></tr>`).join('')}</table>
+          <table class="workflow-table"><tr><th>Screening item</th><th>Response</th></tr>${Object.entries(safetyResponses).map(([key, value]) => `<tr><td>${escapeHtml(humanize(key))}</td><td>${escapeHtml(value || 'Not answered')}</td></tr>`).join('')}</table>
         </div>
 
         ${involvedStudents && involvedStudents.length > 0
@@ -289,31 +288,31 @@ export function openPrintableReport(data, counselorName) {
         <div class="section">
           <div class="section-title">X. APPLICABLE PROCEDURES</div>
           <table class="workflow-table"><tr><th>Procedure</th><th>Reference</th><th>Decision</th><th>Reason</th></tr>
-            ${listOrPlaceholder(procedures, p => `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.referenceCode || '—')}</td><td>${escapeHtml(titleCase(p.decision))}</td><td>${escapeHtml(p.decisionReason || '—')}</td></tr>`, 'No procedure recorded.')}
+            ${listOrPlaceholder(procedures, p => `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.referenceCode || '—')}</td><td>${escapeHtml(humanize(p.decision))}</td><td>${escapeHtml(p.decisionReason || '—')}</td></tr>`, 'No procedure recorded.')}
           </table>
         </div>
 
         <div class="section">
           <div class="section-title">XI. STRUCTURED INTERVENTIONS</div>
           <table class="workflow-table"><tr><th>Type / Responsible</th><th>Plan and target outcome</th><th>Status</th><th>Dates / Outcome</th></tr>
-            ${listOrPlaceholder(interventions, item => `<tr><td><strong>${escapeHtml(item.type)}</strong><br>${escapeHtml(item.responsibleName)}</td><td>${escapeHtml(item.plan)}<br><strong>Target:</strong> ${escapeHtml(item.targetOutcome)}</td><td>${escapeHtml(titleCase(item.status))}</td><td>${formatDate(item.startedAt, false)} – ${formatDate(item.completedAt, false)}<br>${escapeHtml(item.outcome || 'No outcome recorded')}</td></tr>`, 'No structured interventions recorded.')}
+            ${listOrPlaceholder(interventions, item => `<tr><td><strong>${escapeHtml(item.type)}</strong><br>${escapeHtml(item.responsibleName)}</td><td>${escapeHtml(item.plan)}<br><strong>Target:</strong> ${escapeHtml(item.targetOutcome)}</td><td>${escapeHtml(humanize(item.status))}</td><td>${formatDate(item.startedAt, false)} – ${formatDate(item.completedAt, false)}<br>${escapeHtml(item.outcome || 'No outcome recorded')}</td></tr>`, 'No structured interventions recorded.')}
           </table>
         </div>
 
         <div class="section">
           <div class="section-title">XII. REFERRALS AND COORDINATION</div>
           <table class="workflow-table"><tr><th>Type / Destination</th><th>Urgency / Status</th><th>Date</th><th>Outcome / Next action</th></tr>
-            ${listOrPlaceholder(referrals, item => `<tr><td>${escapeHtml(titleCase(item.destinationType))}<br><strong>${escapeHtml(item.destinationName)}</strong></td><td>${escapeHtml(titleCase(item.urgency))}<br>${escapeHtml(titleCase(item.status))}</td><td>${formatDate(item.referredAt, false)}</td><td>${escapeHtml(item.outcome || '—')}<br>${escapeHtml(item.nextAction || '—')}</td></tr>`, 'No referrals recorded.')}
+            ${listOrPlaceholder(referrals, item => `<tr><td>${escapeHtml(humanize(item.destinationType))}<br><strong>${escapeHtml(item.destinationName)}</strong></td><td>${escapeHtml(humanize(item.urgency))}<br>${escapeHtml(humanize(item.status))}</td><td>${formatDate(item.referredAt, false)}</td><td>${escapeHtml(item.outcome || '—')}<br>${escapeHtml(item.nextAction || '—')}</td></tr>`, 'No referrals recorded.')}
           </table>
           <table class="workflow-table"><tr><th>Coordination</th><th>Contact</th><th>Delivery</th><th>Outcome / Agreed action</th></tr>
-            ${listOrPlaceholder(coordination, item => `<tr><td>${escapeHtml(titleCase(item.coordinationType))}</td><td>${escapeHtml(item.personContacted)}<br>${escapeHtml(item.contactMethod)}</td><td>${escapeHtml(titleCase(item.deliveryStatus))}<br>${formatDate(item.coordinatedAt, false)}</td><td>${escapeHtml(item.outcome || '—')}<br>${escapeHtml(item.agreedAction || '—')}</td></tr>`, 'No coordination record.')}
+            ${listOrPlaceholder(coordination, item => `<tr><td>${escapeHtml(humanize(item.coordinationType))}</td><td>${escapeHtml(item.personContacted)}<br>${escapeHtml(item.contactMethod)}</td><td>${escapeHtml(humanize(item.deliveryStatus))}<br>${formatDate(item.coordinatedAt, false)}</td><td>${escapeHtml(item.outcome || '—')}<br>${escapeHtml(item.agreedAction || '—')}</td></tr>`, 'No coordination record.')}
           </table>
         </div>
 
         <div class="section">
           <div class="section-title">XIII. FOLLOW-UP RECORDS</div>
           <table class="workflow-table"><tr><th>Owner / Contact type</th><th>Due / Completed</th><th>Status</th><th>Progress / Remaining risk / Next action</th></tr>
-            ${listOrPlaceholder(followUps, item => `<tr><td>${escapeHtml(item.ownerName || 'Unassigned')}<br>${escapeHtml(item.contactType || '—')}</td><td>${formatDate(item.dueAt, false)} / ${formatDate(item.completedAt, false)}</td><td>${escapeHtml(titleCase(item.status))}</td><td>${escapeHtml(item.progressOutcome || '—')}<br><strong>Risk:</strong> ${escapeHtml(item.remainingRisk || '—')}<br><strong>Next:</strong> ${escapeHtml(item.nextAction || '—')}</td></tr>`, 'No follow-up records.')}
+            ${listOrPlaceholder(followUps, item => `<tr><td>${escapeHtml(item.ownerName || 'Unassigned')}<br>${escapeHtml(item.contactType || '—')}</td><td>${formatDate(item.dueAt, false)} / ${formatDate(item.completedAt, false)}</td><td>${escapeHtml(humanize(item.status))}</td><td>${escapeHtml(item.progressOutcome || '—')}<br><strong>Risk:</strong> ${escapeHtml(item.remainingRisk || '—')}<br><strong>Next:</strong> ${escapeHtml(item.nextAction || '—')}</td></tr>`, 'No follow-up records.')}
           </table>
         </div>
 
@@ -356,7 +355,7 @@ export function openOverallReport(data) {
 
   const categoryLabels = new Map((data.concerns || []).map(concern => [
     concern.category,
-    concern.categoryLabel || concern.category.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()),
+    concern.categoryLabel || humanize(concern.category),
   ]))
 
   const reportHtml = `

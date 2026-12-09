@@ -8,7 +8,7 @@ import { useFormDialog } from '../components/FormDialog'
 import PageBackground from '../components/PageBackground'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
-import { STAGE_COLORS, STAGE_LABELS, displayStage, stageLabel } from '../utils/caseStages'
+import { STAGE_COLORS, STAGE_LABELS, displayStage, stageLabel } from '../utils/concernVocabulary'
 
 // Badge colours for profiles.account_status; the labels come from lib/accounts.
 const ACCOUNT_STATUS_COLORS = {

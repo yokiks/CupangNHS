@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { errorMessage } from '../../lib/supabase'
 import { getMyConcernDetail, openConcernAttachment, requestConcernWithdrawal, respondToFollowUp as sendFollowUpResponse } from '../../lib/concerns'
 import MessageThread from './MessageThread'
-import { STAGE_ORDER, STAGE_LABELS, STAGE_COLORS, displayStage, historyLabel, stageLabel } from '../../utils/caseStages'
+import { STAGE_ORDER, STAGE_LABELS, STAGE_COLORS, displayStage, historyLabel, humanize, stageLabel } from '../../utils/concernVocabulary'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 
@@ -20,7 +20,6 @@ const NEXT_STEPS = {
   withdrawn: 'This concern was withdrawn after an authorized review. The school record remains preserved.',
 }
 
-const formatLabel = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 
 const StudentConcernDetail = ({ concernId, onClose }) => {
   const [data, setData] = useState(null)
@@ -168,7 +167,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
           {disposition && !['closed', 'withdrawn'].includes(disposition.lifecycleStage) && !disposition.withdrawalRequests?.some(item => item.decision === 'pending') && <section className="rounded-lg border border-violet-200 bg-violet-50 p-4 text-sm"><h4 className="font-bold text-violet-900">Request withdrawal</h4><p className="mt-1 text-gray-700">A request does not delete the school case history. Authorized Guidance Office personnel will review it.</p><button onClick={requestWithdrawal} className="mt-2 rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white">Submit withdrawal request</button></section>}
 
-          {disposition?.withdrawalRequests?.length > 0 && <section className="rounded-xl border border-violet-200 bg-white p-4 text-sm"><h4 className="font-bold text-violet-900">Withdrawal request history</h4>{disposition.withdrawalRequests.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p>{item.reason}</p><p className="text-xs font-bold">Decision: {formatLabel(item.decision)}</p>{item.studentDecisionNote && <p className="text-xs text-gray-600">{item.studentDecisionNote}</p>}</div>)}</section>}
+          {disposition?.withdrawalRequests?.length > 0 && <section className="rounded-xl border border-violet-200 bg-white p-4 text-sm"><h4 className="font-bold text-violet-900">Withdrawal request history</h4>{disposition.withdrawalRequests.map(item => <div key={item.id} className="mt-2 border-t pt-2"><p>{item.reason}</p><p className="text-xs font-bold">Decision: {humanize(item.decision)}</p>{item.studentDecisionNote && <p className="text-xs text-gray-600">{item.studentDecisionNote}</p>}</div>)}</section>}
 
           {/* Attachments */}
           {files && files.length > 0 && (
@@ -197,7 +196,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
               return <div key={item.id} className="rounded-xl border border-cyan-200 bg-cyan-50 p-3 text-sm">
                 <p className="font-bold">{item.contactType}</p>
                 <p>{item.studentNote}</p>
-                <p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {formatLabel(item.status)}</p>
+                <p className="mt-1 text-xs text-gray-600">{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'Schedule pending'} · {humanize(item.status)}</p>
                 {item.studentResponse === 'confirmed' && <p className="mt-2 text-xs font-bold text-green-700">✓ You confirmed this appointment.</p>}
                 {item.studentResponse === 'reschedule_requested' && <p className="mt-2 text-xs font-bold text-amber-700">You asked for a new schedule: “{item.studentResponseNote}”. The Guidance Office will update the appointment.</p>}
                 {active && item.dueAt && <div className="mt-2 flex flex-wrap gap-2">

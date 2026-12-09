@@ -1,5 +1,6 @@
 import { supabase, rpc } from './supabase'
 import { shrinkImage, uploadConcernAttachment, signedUrl, MAX_UPLOAD_SIZE } from './storage'
+import { fromLocalInput } from '../utils/concernVocabulary'
 
 // Student concern features on Supabase (slice 3). The database functions live
 // in supabase/migrations/20261208000700_student_concerns.sql.
@@ -13,6 +14,8 @@ const CONCERN_FILE_TYPES = {
   '.doc': ['application/msword'],
   '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
 }
+// For the file picker's accept attribute.
+export const CONCERN_FILE_ACCEPT = Object.keys(CONCERN_FILE_TYPES).join(',')
 export const MAX_CONCERN_FILES = 10
 const TYPE_MESSAGE = 'Attachments must be JPG, JPEG, PNG, PDF, DOC, or DOCX files with a matching file type.'
 const SIZE_MESSAGE = 'Each attachment must not exceed 10 MB.'
@@ -133,10 +136,7 @@ export const submitConcern = async ({
     p_description: description,
     p_category: category,
     p_other_category_detail: otherCategoryDetail || null,
-    // datetime-local has no time zone; send the browser's local time as ISO.
-    p_incident_occurred_at: incidentOccurredAt
-      ? (Number.isNaN(new Date(incidentOccurredAt).getTime()) ? incidentOccurredAt : new Date(incidentOccurredAt).toISOString())
-      : null,
+    p_incident_occurred_at: fromLocalInput(incidentOccurredAt),
     p_incident_location: incidentLocation || null,
     p_additional_information: additionalInformation || null,
     p_safety_responses: safetyResponses,
