@@ -1,0 +1,365 @@
+import { useState } from 'react'
+import { BadgeCheck, BookOpen, CalendarDays, Eye, Mail, UploadCloud, UserRound } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import { useToast } from '../../context/ToastContext'
+import { useFormDialog } from '../../components/FormDialog'
+import { accounts, accountStatusLabel, formatGradeSection } from '../../lib/accounts'
+
+const StudentInfoItem = ({ icon: Icon, label, value }) => (
+  <div className="flex items-start gap-2.5 border-t border-gray-100 py-2 first:border-t-0">
+    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </span>
+    <div className="min-w-0">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p>
+      <p className="mt-0.5 break-words text-sm font-semibold text-gray-900">{value || 'N/A'}</p>
+    </div>
+  </div>
+)
+
+// The student's own profile card: details, and uploading, cropping, viewing
+// and removing their profile picture.
+const StudentProfileCard = () => {
+  const { user, updateUser } = useAuth()
+  const { showToast } = useToast()
+  const openDialog = useFormDialog()
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [removingPhoto, setRemovingPhoto] = useState(false)
+  const [showPhotoModal, setShowPhotoModal] = useState(false)
+  const [cropImageUrl, setCropImageUrl] = useState('')
+  const [cropScale, setCropScale] = useState(1)
+  const [cropRotation, setCropRotation] = useState(0)
+  const [draggingPhoto, setDraggingPhoto] = useState(false)
+
+  const prepareProfilePhoto = (file) => {
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please upload an image file.', 'error')
+      return
+    }
+
+    if (cropImageUrl) {
+      URL.revokeObjectURL(cropImageUrl)
+    }
+    setCropScale(1)
+    setCropRotation(0)
+    setCropImageUrl(URL.createObjectURL(file))
+    setShowPhotoModal(false)
+  }
+
+  const handleProfilePhotoChange = async (event) => {
+    prepareProfilePhoto(event.target.files?.[0])
+    event.target.value = ''
+  }
+
+  const handleProfilePhotoDrop = (event) => {
+    event.preventDefault()
+    setDraggingPhoto(false)
+    prepareProfilePhoto(event.dataTransfer.files?.[0])
+  }
+
+  const handleCropAndUpload = async () => {
+    if (!cropImageUrl) return
+
+    setUploadingPhoto(true)
+    try {
+      const image = new Image()
+      image.src = cropImageUrl
+      await new Promise((resolve, reject) => {
+        image.onload = resolve
+        image.onerror = reject
+      })
+
+      const size = 512
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext('2d')
+      const naturalMin = Math.min(image.naturalWidth, image.naturalHeight)
+      const cropSize = naturalMin / cropScale
+      const sx = (image.naturalWidth - cropSize) / 2
+      const sy = (image.naturalHeight - cropSize) / 2
+      const rotation = ((cropRotation % 360) + 360) % 360
+
+      ctx.save()
+      ctx.translate(size / 2, size / 2)
+      ctx.rotate((rotation * Math.PI) / 180)
+      ctx.drawImage(image, sx, sy, cropSize, cropSize, -size / 2, -size / 2, size, size)
+      ctx.restore()
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+      if (!blob) {
+        throw new Error('Unable to crop profile photo.')
+      }
+
+      // The crop above already makes a 512px JPEG, well under the size target.
+      updateUser(await accounts.setProfilePhoto(blob))
+      URL.revokeObjectURL(cropImageUrl)
+      setCropImageUrl('')
+      showToast('Profile photo updated.', 'success')
+    } catch (error) {
+      showToast(error.message, 'error')
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
+  const handleCancelCrop = () => {
+    if (cropImageUrl) {
+      URL.revokeObjectURL(cropImageUrl)
+    }
+    setCropImageUrl('')
+    setCropScale(1)
+    setCropRotation(0)
+  }
+
+  const handleRemoveProfilePhoto = async () => {
+    if (!user?.profilePhotoUrl) return
+    const confirmed = await openDialog({ title: 'Remove your profile picture?', submitLabel: 'Remove', tone: 'danger' })
+    if (!confirmed) return
+
+    setRemovingPhoto(true)
+    try {
+      updateUser(await accounts.removeProfilePhoto())
+      setShowPhotoModal(false)
+      showToast('Profile photo removed.', 'success')
+    } catch (error) {
+      showToast(error.message, 'error')
+    } finally {
+      setRemovingPhoto(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="mb-5 overflow-hidden rounded-2xl border border-primary-100 bg-white shadow-lg">
+        <div className="grid gap-0 lg:grid-cols-[minmax(220px,270px)_1fr]">
+          <div className="flex flex-row items-center gap-4 bg-gradient-to-b from-primary-50 to-white px-4 py-4 text-left sm:flex-col sm:justify-center sm:gap-0 sm:px-5 sm:py-5 sm:text-center">
+            <label
+              onDragOver={(event) => {
+                event.preventDefault()
+                setDraggingPhoto(true)
+              }}
+              onDragLeave={() => setDraggingPhoto(false)}
+              onDrop={handleProfilePhotoDrop}
+              className={`relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full bg-primary-100 flex items-center justify-center text-2xl font-bold text-primary-700 ring-4 transition focus-within:ring-primary-400 sm:h-28 sm:w-28 ${
+                draggingPhoto ? 'ring-primary-400' : 'ring-white hover:ring-primary-200'
+              }`}
+              aria-label="Upload profile picture"
+            >
+              {user.profilePhotoUrl ? (
+                <img
+                  src={user.profilePhotoUrl}
+                  alt={`${user.firstName} ${user.lastName}`}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{user.firstName?.[0]}{user.lastName?.[0]}</span>
+              )}
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
+                <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                Upload
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleProfilePhotoChange}
+                disabled={uploadingPhoto}
+                className="sr-only"
+              />
+            </label>
+
+            <div className="min-w-0 sm:flex sm:flex-col sm:items-center">
+            <h2 className="max-w-full sm:mt-3 break-words text-lg font-bold text-gray-900 sm:text-xl">
+              {user?.firstName} {user?.lastName}
+            </h2>
+            <span className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary-700 shadow-sm ring-1 ring-primary-100">
+              <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {accountStatusLabel(user?.accountStatus) || 'N/A'}
+              </span>
+            </span>
+
+            <p className="mt-3 hidden max-w-xs text-sm leading-5 text-gray-600 sm:block">
+              Tap the circle to upload, crop, zoom, rotate, and preview your student photo.
+            </p>
+
+            {user.profilePhotoUrl && (
+              <button
+                type="button"
+                onClick={() => setShowPhotoModal(true)}
+                className="mt-2 inline-flex items-center gap-2 rounded-lg border border-primary-200 bg-white px-3 py-1.5 text-sm sm:mt-3 font-semibold text-primary-700 transition hover:bg-primary-50"
+              >
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                View Picture
+              </button>
+            )}
+            </div>
+          </div>
+
+          <div className="px-4 py-4 sm:px-5 lg:px-6">
+            <div className="mb-3">
+              <p className="text-sm font-semibold text-primary-700">Student Profile</p>
+              <p className="mt-0.5 text-sm text-gray-600">
+                These details help guidance counselors verify your account and current enrollment.
+              </p>
+            </div>
+
+            <div className="grid gap-x-6 sm:grid-cols-2">
+              <StudentInfoItem icon={UserRound} label="LRN" value={user?.lrn} />
+              <StudentInfoItem
+                icon={BookOpen}
+                label="Grade / Section"
+                value={formatGradeSection(user?.gradeLevel, user?.section)}
+              />
+              <StudentInfoItem
+                icon={CalendarDays}
+                label="School Year"
+                value={user?.lastValidatedSchoolYear?.label}
+              />
+              <StudentInfoItem
+                icon={Mail}
+                label="Email"
+                value={user?.email}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {showPhotoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-gray-900">Profile Picture</h2>
+              <button
+                type="button"
+                onClick={() => setShowPhotoModal(false)}
+                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+                aria-label="Close profile picture"
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="mt-5 flex justify-center">
+              <div className="aspect-square w-full max-w-64 overflow-hidden rounded-2xl bg-primary-100 flex items-center justify-center text-6xl font-bold text-primary-700">
+                {user.profilePhotoUrl ? (
+                  <img
+                    src={user.profilePhotoUrl}
+                    alt={`${user.firstName} ${user.lastName}`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span>{user.firstName?.[0]}{user.lastName?.[0]}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col sm:flex-row gap-3 sm:justify-end">
+              {user.profilePhotoUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveProfilePhoto}
+                  disabled={removingPhoto}
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {removingPhoto ? 'Removing...' : 'Remove Picture'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cropImageUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-xl font-bold text-gray-900">Crop Picture</h2>
+              <button
+                type="button"
+                onClick={handleCancelCrop}
+                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+                aria-label="Close crop picture"
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="mt-5 flex justify-center">
+              <div className="aspect-square w-full max-w-72 overflow-hidden rounded-2xl bg-primary-100 sm:max-w-80">
+                <img
+                  src={cropImageUrl}
+                  alt="Profile crop preview"
+                  className="h-full w-full object-cover"
+                  style={{ transform: `scale(${cropScale}) rotate(${cropRotation}deg)` }}
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+              <label htmlFor="profileCropScale" className="block text-sm font-semibold text-gray-700">
+                Zoom
+              </label>
+              <input
+                id="profileCropScale"
+                type="range"
+                min="1"
+                max="3"
+                step="0.05"
+                value={cropScale}
+                onChange={(e) => setCropScale(Number(e.target.value))}
+                className="mt-2 w-full"
+              />
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCropRotation((rotation) => rotation - 90)}
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Rotate Left
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCropRotation((rotation) => rotation + 90)}
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Rotate Right
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCropScale(1)
+                    setCropRotation(0)
+                  }}
+                  className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col sm:flex-row gap-3 sm:justify-end">
+              <button
+                type="button"
+                onClick={handleCropAndUpload}
+                disabled={uploadingPhoto}
+                className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
+              >
+                {uploadingPhoto ? 'Uploading...' : 'Save Picture'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+export default StudentProfileCard
