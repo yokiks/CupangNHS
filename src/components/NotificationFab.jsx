@@ -87,7 +87,7 @@ const NotificationFab = ({ visible = true }) => {
             className="fixed inset-0 z-30 bg-black/0"
             onClick={() => setOpen(false)}
           />
-          <div className="fixed bottom-20 right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] sm:bottom-24 sm:right-6">
+          <div className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)] right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] sm:bottom-24 sm:right-6">
             <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
               <div className="p-4 flex items-center justify-between bg-gradient-to-r from-primary-50 to-white">
                 <div className="flex items-center gap-2">
@@ -116,7 +116,7 @@ const NotificationFab = ({ visible = true }) => {
                   </button>
                 </div>
               </div>
-              <div className="max-h-96 overflow-y-auto">
+              <div className="max-h-[min(24rem,60dvh)] overflow-y-auto">
                 {notifications.length === 0 ? (
                   <p className="p-6 text-center text-gray-500 text-sm">You have no notifications yet.</p>
                 ) : (
@@ -152,7 +152,7 @@ const NotificationFab = ({ visible = true }) => {
 
       <button
         onClick={() => setOpen(!open)}
-        className="fixed bottom-4 right-4 z-40 w-14 h-14 sm:bottom-6 sm:right-6 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 w-14 h-14 sm:bottom-6 sm:right-6 rounded-full shadow-2xl bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 active:scale-95 transition transform"
         aria-label="Open notifications"
       >
         <div className="relative w-full h-full flex items-center justify-center">

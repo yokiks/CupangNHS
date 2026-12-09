@@ -8,7 +8,7 @@ const About = () => {
     <PageBackground>
       <Navbar />
       
-      <main className="flex-grow container mx-auto px-4 py-8 md:py-16">
+      <main className="page-main">
         {/* Hero Section */}
         <div className="text-center mb-16 relative">
           <div className="absolute inset-0 bg-gradient-to-r from-primary-100 to-primary-50 rounded-3xl opacity-50 blur-3xl"></div>

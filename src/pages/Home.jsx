@@ -8,7 +8,7 @@ const Home = () => {
     <PageBackground>
       <Navbar />
         
-      <main className="flex-grow container mx-auto px-4 py-12 md:py-20">
+      <main className="page-main">
         {/* Hero Header Section */}
         <header className="text-center mb-16 md:mb-24 animate-fade-in relative">
           {/* Decorative Background Elements */}

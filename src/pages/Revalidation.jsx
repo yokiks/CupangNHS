@@ -95,7 +95,7 @@ const Revalidation = () => {
   return (
     <PageBackground>
       <Navbar />
-      <main className="flex-grow container mx-auto px-3 py-6 sm:px-4 md:py-14">
+      <main className="page-main">
         <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-xl p-5 sm:p-8 md:p-12">
           <h1 className="text-2xl sm:text-3xl font-bold text-primary-700 mb-4">Enrollment Revalidation Required</h1>
           <p className="text-gray-600 mb-6">

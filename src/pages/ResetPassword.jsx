@@ -201,7 +201,7 @@ const ResetPassword = () => {
   return (
     <PageBackground>
       <Navbar />
-      <main className="flex-grow flex items-center justify-center px-4 py-8 md:py-12">
+      <main className="page-main-centered">
         <div className="w-full max-w-lg">
           <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary-200 rounded-full -mr-32 -mt-32 opacity-20"></div>

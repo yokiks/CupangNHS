@@ -145,7 +145,7 @@ const Register = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow flex items-center justify-center px-3 py-6 sm:px-4 md:py-12">
+      <main className="page-main-centered">
         <div className="w-full max-w-4xl">
 
           <div className="relative bg-gradient-to-br from-white via-primary-50 to-white rounded-3xl shadow-2xl overflow-hidden">

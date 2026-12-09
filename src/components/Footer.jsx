@@ -5,9 +5,9 @@ const Footer = () => {
       <div className="absolute top-0 right-0 w-64 h-64 bg-primary-100 rounded-full -mr-32 -mt-32 opacity-30"></div>
       <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-200 rounded-full -ml-24 -mb-24 opacity-30"></div>
       
-      <div className="container mx-auto px-4 py-8 relative">
+      <div className="container mx-auto px-4 py-8 sm:px-6 lg:px-8 relative">
         {/* Main Content */}
-        <div className="grid md:grid-cols-3 gap-8 mb-8">
+        <div className="grid gap-8 mb-8 md:grid-cols-3">
           {/* School Info Section */}
           <div className="flex flex-col space-y-4">
             <div className="flex items-center space-x-3">
@@ -29,9 +29,9 @@ const Footer = () => {
           {/* Quick Links Section */}
           <div>
             <h4 className="font-bold text-primary-700 mb-4 text-lg">Quick Links</h4>
-            <ul className="space-y-2">
+            <ul className="md:space-y-1">
               <li>
-                <a href="/" className="text-gray-600 hover:text-primary-600 transition-colors flex items-center gap-2 text-sm">
+                <a href="/" className="text-gray-600 hover:text-primary-600 transition-colors flex min-h-[44px] items-center gap-2 text-sm md:min-h-0 md:py-1">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
@@ -39,7 +39,7 @@ const Footer = () => {
                 </a>
               </li>
               <li>
-                <a href="/about" className="text-gray-600 hover:text-primary-600 transition-colors flex items-center gap-2 text-sm">
+                <a href="/about" className="text-gray-600 hover:text-primary-600 transition-colors flex min-h-[44px] items-center gap-2 text-sm md:min-h-0 md:py-1">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
@@ -47,7 +47,7 @@ const Footer = () => {
                 </a>
               </li>
               <li>
-                <a href="/concerns" className="text-gray-600 hover:text-primary-600 transition-colors flex items-center gap-2 text-sm">
+                <a href="/concerns" className="text-gray-600 hover:text-primary-600 transition-colors flex min-h-[44px] items-center gap-2 text-sm md:min-h-0 md:py-1">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
@@ -117,6 +117,7 @@ const Footer = () => {
               </p>
             </div>
 
+            <div className="flex items-center gap-3">
             {/* Developed By */}
             <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-lg shadow-md border border-primary-200">
               <svg className="w-5 h-5 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -127,19 +128,18 @@ const Footer = () => {
                 <p className="text-sm font-bold text-primary-700">DELTA 3BDevs</p>
               </div>
             </div>
+            <button
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-600 to-primary-700 text-white shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group"
+              aria-label="Back to top"
+            >
+              <svg className="w-5 h-5 group-hover:-translate-y-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+              </svg>
+            </button>
+            </div>
           </div>
         </div>
-
-        {/* Back to Top Button */}
-        <button
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="absolute bottom-24  right-4 w-10 h-10 bg-gradient-to-br from-primary-600 to-primary-700 text-white rounded-full shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 flex items-center justify-center group"
-          aria-label="Back to top"
-        >
-          <svg className="w-5 h-5 group-hover:-translate-y-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-          </svg>
-        </button>
       </div>
     </footer>
   );

@@ -217,7 +217,7 @@ const Dashboard = () => {
     <PageBackground>
       <Navbar />
 
-      <main className="flex-grow container mx-auto px-4 py-6 md:py-12">
+      <main className="page-main">
         <div className="mb-6 md:mb-8">
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-primary-600 mb-2">
             {user?.role !== 'student' ? `Welcome, ${user?.firstName} ${user?.lastName}!` : 'Submit and track your concerns'}

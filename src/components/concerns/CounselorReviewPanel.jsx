@@ -313,8 +313,8 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
           <section>
             <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Student information</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Student Name:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Student Name:</span>
                 <button
                   onClick={() => { onClose?.(); navigate(`/dashboard/student/${student.id}`) }}
                   className="text-primary-600 hover:underline font-medium"
@@ -322,16 +322,16 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
                   {student.firstName} {student.lastName}
                 </button>
               </div>
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Student ID/LRN:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Student ID/LRN:</span>
                 <span>{student.lrn || 'N/A'}</span>
               </div>
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Grade/Section:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Grade/Section:</span>
                 <span>{student.gradeLevel && student.section ? `${student.gradeLevel} - ${student.section}` : 'N/A'}</span>
               </div>
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Date Submitted:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Date Submitted:</span>
                 <span>{new Date(concern.createdAt).toLocaleDateString()}</span>
               </div>
             </div>
@@ -362,13 +362,13 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
           <section>
             <h3 className="text-sm font-bold text-white bg-primary-600 px-3 py-2 mb-3">Concern details</h3>
             <div className="space-y-2 text-sm">
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[140px]">Title:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Title:</span>
                 <span className="font-bold">{concern.title}</span>
               </div>
               {concern.otherCategoryDetail && (
-                <div className="flex gap-2 border-b border-gray-100 pb-2">
-                  <span className="font-semibold text-primary-700 min-w-[140px]">Specified as:</span>
+                <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                  <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Specified as:</span>
                   <span>{concern.otherCategoryDetail}</span>
                 </div>
               )}

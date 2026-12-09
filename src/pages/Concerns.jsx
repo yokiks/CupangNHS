@@ -14,7 +14,7 @@ const Concerns = () => {
     <PageBackground>
       <Navbar />
       
-      <main className="flex-grow container mx-auto px-4 py-16 md:py-24">
+      <main className="page-main">
         {/* Hero Section with Enhanced Design */}
         <div className="text-center mb-20 relative">
           <div className="absolute inset-0 bg-gradient-to-r from-primary-100 via-primary-50 to-primary-100 rounded-full opacity-30 blur-3xl"></div>

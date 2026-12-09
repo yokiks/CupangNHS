@@ -29,9 +29,9 @@ const ConcernCard = ({ concern, isCounselor, onStatusUpdate, onDelete, onRestore
       }`}
       onClick={() => onViewReport?.(concern)}
     >
-      <div className="flex justify-between items-start mb-2">
-        <div className="flex-1">
-          <h3 className="text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
+      <div className="flex justify-between items-start gap-3 mb-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-lg font-bold text-gray-900 mb-1">{concern.title}</h3>
           {concern.unreadMessages > 0 && (
             <span className="mb-2 mr-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white" aria-label={`${concern.unreadMessages} new message${concern.unreadMessages > 1 ? 's' : ''}`}>
               ✉ {concern.unreadMessages} new message{concern.unreadMessages > 1 ? 's' : ''}

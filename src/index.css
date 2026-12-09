@@ -58,6 +58,17 @@
 }
 
 @layer components {
+  /* The <main> of every page: one gutter and one vertical rhythm, so moving
+     between pages doesn't shift the content. */
+  .page-main {
+    @apply container mx-auto flex-grow px-4 py-8 sm:px-6 md:py-12 lg:px-8;
+  }
+
+  /* Same gutters, for single-card pages (login, register, password reset). */
+  .page-main-centered {
+    @apply flex flex-grow items-center justify-center px-4 py-8 sm:px-6 md:py-12;
+  }
+
   .app-card {
     @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
   }

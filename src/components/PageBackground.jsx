@@ -5,7 +5,7 @@ const PageBackground = ({ children }) => {
   // this page asks for it.
   useShowBell()
   return (
-    <div className="min-h-screen flex flex-col relative overflow-hidden">
+    <div className="min-h-screen min-h-dvh flex flex-col relative overflow-hidden">
       {/* Background Image with Overlay - Optimized for performance and mobile */}
       <div 
         className="fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat will-change-transform"
@@ -28,7 +28,7 @@ const PageBackground = ({ children }) => {
       </div>
       
       {/* No z-index here: page modals and the bell share one stacking context. */}
-      <div className="relative flex flex-col min-h-screen">
+      <div className="relative flex flex-col min-h-screen min-h-dvh">
         {children}
       </div>
     </div>

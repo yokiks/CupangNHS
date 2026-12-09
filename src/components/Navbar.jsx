@@ -19,7 +19,7 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="sticky top-0 z-40 bg-gradient-to-r from-primary-700 via-primary-800 to-primary-700 text-white shadow-lg shadow-primary-900/10 relative">
+    <nav className="sticky top-0 z-40 bg-gradient-to-r from-primary-700 via-primary-800 to-primary-700 text-white shadow-lg shadow-primary-900/10">
       {/* Bottom accent line */}
       <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-white to-transparent opacity-20"></div>
       
@@ -39,7 +39,7 @@ const Navbar = () => {
                 className="relative w-11 h-11 rounded-full border-2 border-white shadow-lg transform group-hover:scale-110 transition-transform duration-300"
               />
             </div>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col">
               <span className="font-bold text-base xl:text-lg leading-tight">Cupang National High School</span>
               <span className="text-xs text-primary-100 hidden sm:block">Excellence in Education</span>
             </div>
@@ -50,8 +50,10 @@ const Navbar = () => {
             {/* Hamburger Button (Mobile Only) */}
             <button
               onClick={toggleMenu}
-              className="lg:hidden p-2 rounded-lg hover:bg-white hover:bg-opacity-10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-50 backdrop-blur-sm"
-              aria-label="Toggle menu"
+              className="lg:hidden p-2.5 -mr-2.5 rounded-lg hover:bg-white hover:bg-opacity-10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-50 backdrop-blur-sm"
+              aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-menu"
             >
               <svg
                 className="w-6 h-6 transition-transform duration-300"
@@ -192,7 +194,8 @@ const Navbar = () => {
         </div>
 
         {/* Mobile Menu */}
-        <div 
+        <div
+          id="mobile-menu"
           className={`lg:hidden overflow-hidden transition-all duration-300 ease-in-out ${
             isMenuOpen ? 'max-h-[calc(100dvh-4.5rem)] overflow-y-auto opacity-100' : 'max-h-0 opacity-0'
           }`}

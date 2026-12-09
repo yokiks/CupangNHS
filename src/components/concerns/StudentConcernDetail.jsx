@@ -111,9 +111,9 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
         <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Title & Status */}
-          <div className="flex justify-between items-start">
+          <div className="flex justify-between items-start gap-3">
             <h3 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-gray-800">{concern.title}</h3>
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ml-3 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
+            <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${STAGE_COLORS[currentStage] || STAGE_COLORS.submitted}`}>
               {stageLabel(currentStage)}
             </span>
           </div>
@@ -134,23 +134,23 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
           {/* Info Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div className="flex gap-2 border-b border-gray-100 pb-2">
-              <span className="font-semibold text-primary-700 min-w-[120px]">Category:</span>
+            <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+              <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Category:</span>
               <span>{concern.categoryLabel || concern.category}</span>
             </div>
             {concern.otherCategoryDetail && (
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[120px]">Specified as:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Specified as:</span>
                 <span>{concern.otherCategoryDetail}</span>
               </div>
             )}
-            <div className="flex gap-2 border-b border-gray-100 pb-2">
-              <span className="font-semibold text-primary-700 min-w-[120px]">Date Submitted:</span>
+            <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+              <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Date Submitted:</span>
               <span>{new Date(concern.createdAt).toLocaleDateString()}</span>
             </div>
             {concern.updatedAt && (
-              <div className="flex gap-2 border-b border-gray-100 pb-2">
-                <span className="font-semibold text-primary-700 min-w-[120px]">Last Updated:</span>
+              <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                <span className="font-semibold text-primary-700 sm:min-w-[120px] sm:shrink-0">Last Updated:</span>
                 <span>{new Date(concern.updatedAt).toLocaleDateString()}</span>
               </div>
             )}
@@ -256,8 +256,8 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                     <div className="bg-gray-50 border border-gray-200 rounded p-3 whitespace-pre-wrap">{data.report.closingRemarks}</div>
                   </div>
                 )}
-                <div className="flex gap-2 border-b border-gray-100 pb-2">
-                  <span className="font-semibold text-primary-700 min-w-[140px]">Follow-up Required:</span>
+                <div className="flex flex-col gap-0.5 border-b border-gray-100 pb-2 sm:flex-row sm:gap-2">
+                  <span className="font-semibold text-primary-700 sm:min-w-[140px] sm:shrink-0">Follow-up Required:</span>
                   <span>{data.report.followUpRequired ? 'Yes' : 'No'}</span>
                 </div>
               </div>
