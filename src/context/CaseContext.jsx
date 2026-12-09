@@ -2,21 +2,22 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import { supabase } from '../lib/supabase'
 import { createCaseWorkspace } from '../lib/caseWorkspace'
 import { useToast } from './ToastContext'
+import { useAnnounce } from './LiveUpdatesContext'
 
 // One open case for the counselor's review panel. See
 // docs/architecture/2026-12-08-case-workspace-module.md.
 const CaseContext = createContext(null)
 
-const emitWindowEvent = (name) => window.dispatchEvent(new CustomEvent(name))
-
 // Loads the case when concernId changes, and only then: a re-render of the
 // parent (a new onClose function, say) does not reload it.
 export const CaseProvider = ({ concernId, children }) => {
   const { showToast } = useToast()
+  const announce = useAnnounce()
   const workspace = useMemo(
-    () => createCaseWorkspace({ db: supabase, concernId, toast: showToast, emit: emitWindowEvent }),
-    // showToast is stable (useCallback in ToastProvider).
-    [concernId, showToast]
+    () => createCaseWorkspace({ db: supabase, concernId, toast: showToast, announce }),
+    // showToast is stable (useCallback in ToastProvider); announce changes
+    // only when a different user signs in.
+    [concernId, showToast, announce]
   )
 
   useEffect(() => {

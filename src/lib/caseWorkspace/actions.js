@@ -1,4 +1,4 @@
-// Saves for run(). Each returns { key, perform, events?, closureReview? };
+// Saves for run(). Each returns { key, perform, topics?, closureReview? };
 // see createCaseWorkspace. perform gets the workspace's rpc and concernId, so
 // the save goes through the same client as the case it reloads.
 
@@ -49,11 +49,11 @@ export const saveAssessment = (form) => ({
 // ---------------------------------------------------------------------------
 // Follow-ups. These also refresh the counselor's follow-up queue.
 // ---------------------------------------------------------------------------
-const FOLLOW_UP_EVENTS = ['followups:refresh', 'notifications:refresh']
+const FOLLOW_UP_TOPICS = ['followups', 'notifications']
 
 export const scheduleFollowUp = (form) => ({
   key: 'schedule-follow-up',
-  events: FOLLOW_UP_EVENTS,
+  topics: FOLLOW_UP_TOPICS,
   perform: ({ rpc, concernId }) => rpc('create_follow_up', {
     p_concern_id: concernId,
     p_assigned_owner_id: orNull(form.assignedOwnerId),
@@ -67,7 +67,7 @@ export const scheduleFollowUp = (form) => ({
 
 export const updateFollowUp = (followUpId, form) => ({
   key: `follow-up-${followUpId}`,
-  events: FOLLOW_UP_EVENTS,
+  topics: FOLLOW_UP_TOPICS,
   perform: ({ rpc, concernId }) => rpc('update_follow_up', {
     p_concern_id: concernId,
     p_follow_up_id: followUpId,
@@ -84,7 +84,7 @@ export const updateFollowUp = (followUpId, form) => ({
 
 export const completeFollowUp = (followUpId, form) => ({
   key: `follow-up-${followUpId}`,
-  events: FOLLOW_UP_EVENTS,
+  topics: FOLLOW_UP_TOPICS,
   perform: ({ rpc, concernId }) => rpc('complete_follow_up', {
     p_concern_id: concernId,
     p_follow_up_id: followUpId,

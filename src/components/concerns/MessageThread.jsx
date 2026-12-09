@@ -3,7 +3,7 @@ import { useToast } from '../../context/ToastContext'
 import { errorMessage } from '../../lib/supabase'
 import { checkConcernFiles, openConcernAttachment } from '../../lib/concerns'
 import { getConcernMessages, postConcernMessage } from '../../lib/caseWork'
-import { onConcernMessages } from '../../lib/notifications'
+import { useAnnounce, useLiveTopic } from '../../context/LiveUpdatesContext'
 
 const ACCEPTED_FILES = '.jpg,.jpeg,.png,.pdf,.doc,.docx'
 const MAX_FILES = 5
@@ -15,6 +15,7 @@ const formatTime = value => new Date(value).toLocaleString()
 // Counselors can also leave internal notes that students never see.
 const MessageThread = ({ concernId, isCounselor = false }) => {
   const { showToast } = useToast()
+  const announce = useAnnounce()
   const [messages, setMessages] = useState([])
   const [canReply, setCanReply] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -30,21 +31,24 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
       const result = await getConcernMessages(concernId)
       setMessages(result.messages || [])
       setCanReply(Boolean(result.canReply))
-      // Loading the thread marks it read on the server; clear the list badge too.
-      window.dispatchEvent(new CustomEvent('concern:messages-read', { detail: { concernId } }))
+      // Loading the thread marks it read on the server, so the concern list
+      // reloads its unread counts.
+      announce('concerns')
     } catch {
       showToast('Unable to load messages.', 'error')
     } finally {
       setLoading(false)
     }
-  }, [concernId, showToast])
+  }, [concernId, showToast, announce])
 
   useEffect(() => {
     setLoading(true)
     load()
-    // Supabase Realtime; students only receive messages they may read.
-    return onConcernMessages(concernId, () => load())
   }, [concernId, load])
+
+  // A new message in this thread. Realtime only delivers messages the user
+  // may read.
+  useLiveTopic(concernId ? `messages:${concernId}` : null, () => load())
 
   useEffect(() => { listEndRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [messages.length])
 

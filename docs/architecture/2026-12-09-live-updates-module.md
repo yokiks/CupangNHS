@@ -45,7 +45,7 @@ Problems:
 7. **Urgent-alert acknowledgements arriving live are out of scope.** `urgent_alerts` isn't added to the Realtime publication.
 8. **Handlers get no payload.** A handler call just means "your data changed, reload it".
 9. **Merging:** announcements of the same topic within 250 ms become one handler call, made when the 250 ms are up.
-10. **`concern:messages-read` is removed.** MessageThread announces `concerns` after it marks a thread read, and ConcernList reloads its unread counts from the server.
+10. **`concern:messages-read` is removed.** MessageThread announces `concerns` after it marks a thread read, and ConcernList reloads its unread counts from the server. That reload is quiet: the list stays on screen instead of turning into the spinner, and a failed background reload leaves it as it was.
 11. **Construction:** `createLiveUpdates({ db, clock?, onWake? })` is plain JS that can be tested without React. The provider exposes `useLiveTopic(topic, handler)` and `useAnnounce()`. `src/test/fakeSupabase.js` gets a fake Realtime channel, so tests can fire changes and simulate a reconnect, plus a fake clock.
 
 ### Interface

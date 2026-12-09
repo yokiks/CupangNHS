@@ -33,7 +33,8 @@ const NotificationFab = ({ visible = true }) => {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  // A new notification, a reconnect or the tab waking up reloads the list.
+  // A new notification, an announcement from another screen, a reconnect or
+  // the tab waking up reloads the list.
   useLiveTopic('notifications', () => refresh(false))
 
   useEffect(() => {
@@ -42,26 +43,6 @@ const NotificationFab = ({ visible = true }) => {
 
   useEffect(() => {
     refresh()
-
-    // Until the remaining window events move to live updates (PR 2).
-    const onExternalRefresh = () => refresh(false)
-    const onPush = (e) => {
-      const detail = e?.detail || {}
-      const local = {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        message: detail.message || 'Update',
-        read: false,
-        createdAt: new Date().toISOString()
-      }
-      setNotifications(prev => [local, ...prev])
-      setUnreadCount(prev => prev + 1)
-    }
-    window.addEventListener('notifications:refresh', onExternalRefresh)
-    window.addEventListener('notifications:push', onPush)
-    return () => {
-      window.removeEventListener('notifications:refresh', onExternalRefresh)
-      window.removeEventListener('notifications:push', onPush)
-    }
   }, [])
 
   const refresh = async (withPanel = false) => {

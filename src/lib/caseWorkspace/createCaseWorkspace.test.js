@@ -9,9 +9,9 @@ const setup = ({ rpc = {}, caseData = { concern: { id: 7 }, assessment: null } }
   const store = { caseData }
   const db = fakeSupabase({ rpc: { get_case_report: () => structuredClone(store.caseData), ...rpc } })
   const toast = vi.fn()
-  const emit = vi.fn()
-  const workspace = createCaseWorkspace({ db, concernId: 7, toast, emit })
-  return { db, store, toast, emit, workspace }
+  const announce = vi.fn()
+  const workspace = createCaseWorkspace({ db, concernId: 7, toast, announce })
+  return { db, store, toast, announce, workspace }
 }
 
 const deferred = () => {
@@ -63,8 +63,8 @@ describe('reload', () => {
 })
 
 describe('run', () => {
-  it('saves, reloads, sends the refresh event and shows the success toast', async () => {
-    const { workspace, db, store, emit, toast } = setup({
+  it('saves, reloads, announces the notifications topic and shows the success toast', async () => {
+    const { workspace, db, store, announce, toast } = setup({
       rpc: { save_case_report: (params) => { store.caseData.report = { followUpRequired: params.p_follow_up_required }; return { ok: true } } },
       caseData: { concern: { id: 7 }, assessment: { severity: 'general' } },
     })
@@ -75,7 +75,7 @@ describe('run', () => {
     expect(db.calls[1].params).toMatchObject({ p_concern_id: 7, p_findings: 'Talked', p_admin_notes: null })
     // The banner follows the saved data without reopening the panel.
     expect(workspace.getState().nextStep.key).toBe('followup')
-    expect(emit).toHaveBeenCalledWith('notifications:refresh')
+    expect(announce).toHaveBeenCalledWith('notifications')
     expect(toast).toHaveBeenCalledWith('Report saved.', 'success')
     expect(workspace.getState().busy).toBeNull()
   })
@@ -90,18 +90,18 @@ describe('run', () => {
     expect(workspace.getState().busy).toBeNull()
   })
 
-  it('sends the events the action names instead of the default', async () => {
-    const { workspace, emit } = setup()
-    await workspace.run({ key: 'x', perform: async () => 1, events: ['followups:refresh', 'notifications:refresh'] })
-    expect(emit.mock.calls.map((c) => c[0])).toEqual(['followups:refresh', 'notifications:refresh'])
+  it('announces the topics the action names instead of the default', async () => {
+    const { workspace, announce } = setup()
+    await workspace.run({ key: 'x', perform: async () => 1, topics: ['followups', 'notifications'] })
+    expect(announce.mock.calls.map((c) => c[0])).toEqual(['followups', 'notifications'])
   })
 
-  it('on failure shows the error, rethrows, and neither reloads nor sends events', async () => {
-    const { workspace, db, emit, toast } = setup({ rpc: { save_case_report: () => { throw new Error('Case is closed.') } } })
+  it('on failure shows the error, rethrows, and neither reloads nor announces', async () => {
+    const { workspace, db, announce, toast } = setup({ rpc: { save_case_report: () => { throw new Error('Case is closed.') } } })
     await expect(workspace.run(saveReport({}), { success: 'Saved', error: 'Failed to save report.' })).rejects.toThrow('Case is closed.')
     expect(toast).toHaveBeenCalledWith('Case is closed.', 'error')
     expect(db.calls.map((c) => c.name)).toEqual(['save_case_report'])
-    expect(emit).not.toHaveBeenCalled()
+    expect(announce).not.toHaveBeenCalled()
     expect(workspace.getState().busy).toBeNull()
   })
 
