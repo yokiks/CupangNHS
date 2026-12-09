@@ -26,8 +26,7 @@ Use from repository root.
 - `npm install` - install frontend dependencies
 - `cd server && npm install` - install backend dependencies
 - `npm run dev` - run frontend Vite dev server
-- `npm run server` - run backend Express server
-- `npm run dev:all` - run frontend and backend together
+- `npm --prefix server start` - run the old Express server on its own (the frontend no longer calls it)
 - `npm run build` - build frontend for production
 - `npm run test:e2e` - run Playwright tests
 - `npm --prefix server run test` - run backend tests
@@ -45,7 +44,7 @@ The backend loads `.env` from `server/.env`.
 - Uses Tailwind CSS utility classes and some custom CSS in `style.css`
 - Uses context-driven auth state via `AuthContext`
 - Uses protected routes for authenticated pages
-- API calls are made with `axios` to the backend API
+- Data calls go to Supabase through the modules in `src/lib/`; the frontend does not call the Express API
 
 ## Backend conventions
 - Controllers are separated from routes

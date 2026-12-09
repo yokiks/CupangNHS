@@ -599,8 +599,8 @@ secrets or functions to deploy. Once a counselor can log in, new school years
 are made under **School Years** in the app; step 9's SQL is only for the very
 first one.
 
-After this slice no page calls the Express API. Only the axios setup in
-`src/context/AuthContext.jsx` is left, for the cutover.
+After this slice no page calls the Express API. The leftover axios setup,
+Vite `/api` proxy and `VITE_API_BASE_URL` were removed later.
 
 ### What moved
 

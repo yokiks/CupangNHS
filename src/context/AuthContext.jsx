@@ -1,11 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import axios from 'axios'
 import { supabase, errorMessage } from '../lib/supabase'
 import { accounts, canUseSystem } from '../lib/accounts'
 
 const AuthContext = createContext()
-// Pages outside the Supabase slices still call the Express API.
-axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL || ''
 
 export const useAuth = () => {
   const context = useContext(AuthContext)

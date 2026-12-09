@@ -29,32 +29,15 @@ Edit `.env` and change the `JWT_SECRET` to a secure random string for production
 
 ### Step 3: Start the Application
 
-You have two options:
-
-**Option A: Run both servers together (Recommended)**
-
-```bash
-npm run dev:all
-```
-
-**Option B: Run servers separately**
-
-Terminal 1 (Frontend):
-
 ```bash
 npm run dev
 ```
 
-Terminal 2 (Backend):
-
-```bash
-npm run server
-```
+The frontend talks to Supabase only. The old Express backend no longer serves the app; to run it on its own, use `npm --prefix server start`.
 
 ### Step 4: Access the Application
 
 - **Frontend**: Open http://localhost:3000 in your browser
-- **Backend API**: Running on http://localhost:5000
 
 ## First Time Setup
 
