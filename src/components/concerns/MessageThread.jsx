@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { errorMessage } from '../../lib/supabase'
-import { CONCERN_FILE_ACCEPT, checkConcernFiles, openConcernAttachment } from '../../lib/concerns'
+import { CONCERN_FILE_ACCEPT, checkConcernFiles, loadConcernAttachment } from '../../lib/concerns'
+import { useFileViewer } from '../FileViewer'
 import { getConcernMessages, postConcernMessage } from '../../lib/caseWork'
 import { useAnnounce, useLiveTopic } from '../../context/LiveUpdatesContext'
 
@@ -14,6 +15,7 @@ const formatTime = value => new Date(value).toLocaleString()
 // Counselors can also leave internal notes that students never see.
 const MessageThread = ({ concernId, isCounselor = false }) => {
   const { showToast } = useToast()
+  const viewFile = useFileViewer()
   const announce = useAnnounce()
   const [messages, setMessages] = useState([])
   const [canReply, setCanReply] = useState(false)
@@ -108,7 +110,7 @@ const MessageThread = ({ concernId, isCounselor = false }) => {
             {item.attachments.length > 0 && (
               <div className="mt-2 space-y-1">
                 {item.attachments.map(file => (
-                  <button key={file.id} type="button" onClick={() => openConcernAttachment(file.id).catch(error => showToast(errorMessage(error, 'Unable to open the file.'), 'error'))} className="block text-left text-xs text-blue-600 hover:underline">
+                  <button key={file.id} type="button" onClick={() => viewFile(() => loadConcernAttachment(file.id))} className="block text-left text-xs text-blue-600 hover:underline">
                     📎 {file.name} ({(file.size / 1024).toFixed(1)} KB)
                   </button>
                 ))}

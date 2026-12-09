@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { errorMessage } from '../../lib/supabase'
-import { openConcernAttachment } from '../../lib/concerns'
+import { loadConcernAttachment } from '../../lib/concerns'
+import { useFileViewer } from '../FileViewer'
 import { recordCaseClientEvent } from '../../lib/governance'
 import { caseActions } from '../../lib/caseWorkspace'
 import { CaseProvider, useCase } from '../../context/CaseContext'
@@ -48,6 +48,7 @@ const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { user } = useAuth()
+  const viewFile = useFileViewer()
   const { concernId, caseData: data, nextStep, error: loadError, busy, run, reload } = useCase()
   const saving = busy === 'save-report'
   const acknowledgingAlert = busy === 'acknowledge-alert'
@@ -393,7 +394,7 @@ const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
                     <button
                       type="button"
                       key={f.id}
-                      onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to open the file.'), 'error'))}
+                      onClick={() => viewFile(() => loadConcernAttachment(f.id))}
                       className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-1 rounded-lg"
                     >
                       {f.name} ({(f.size / 1024).toFixed(1)} KB)

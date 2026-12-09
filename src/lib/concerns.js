@@ -1,5 +1,6 @@
 import { supabase, rpc } from './supabase'
-import { shrinkImage, uploadConcernAttachment, signedUrl, MAX_UPLOAD_SIZE } from './storage'
+import { shrinkImage, uploadConcernAttachment, storedFileLinks, MAX_UPLOAD_SIZE } from './storage'
+import { fileKind } from './fileKind'
 import { fromLocalInput } from '../utils/concernVocabulary'
 
 // Student concern features on Supabase (slice 3). The database functions live
@@ -184,20 +185,12 @@ export const listMyConcerns = ({ status, lifecycleStage, archiveState, category,
 
 export const getMyConcernDetail = (concernId) => rpc('get_my_concern_detail', { p_concern_id: concernId })
 
-// Checks access (and audits the download), then opens a signed link.
-export const openConcernAttachment = async (attachmentId) => {
-  // Open the tab before any await so pop-up blockers treat it as a user action.
-  const tab = window.open('', '_blank')
-  try {
-    const file = await rpc('open_concern_attachment', { p_attachment_id: attachmentId })
-    const url = await signedUrl(file.bucket, file.path, { expiresIn: 300, download: file.name || true })
-    if (!url) throw new Error('Unable to open the file. It may have been removed.')
-    if (tab) tab.location.href = url
-    else window.location.href = url
-  } catch (error) {
-    tab?.close()
-    throw error
-  }
+// A concern attachment, ready for the file viewer.
+export const loadConcernAttachment = async (attachmentId) => {
+  // The database function checks access and records the view in the audit log.
+  const file = await rpc('open_concern_attachment', { p_attachment_id: attachmentId })
+  const links = await storedFileLinks(file.bucket, file.path, file.name)
+  return { name: file.name, kind: fileKind({ mimeType: file.mimeType, name: file.name, path: file.path }), ...links }
 }
 
 export const requestConcernWithdrawal = (concernId, reason) =>

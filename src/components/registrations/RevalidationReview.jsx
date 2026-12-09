@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { accounts, formatGradeSection } from '../../lib/accounts'
-import { openStoredFile } from '../../lib/storage'
+import { loadSchoolIdProof } from '../../lib/storage'
+import { useFileViewer } from '../FileViewer'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
 import Pagination from '../Pagination'
@@ -17,6 +18,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
   const [currentPage, setCurrentPage] = useState(1)
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const viewFile = useFileViewer()
   const openDialog = useFormDialog()
 
   const fetchRequests = async () => {
@@ -191,8 +193,7 @@ const RevalidationReview = ({ refreshKey, onReviewed }) => {
                     {request.schoolIdProofPath ? (
                       <button
                         type="button"
-                        onClick={() => openStoredFile('school-id-proofs', request.schoolIdProofPath, request.schoolIdProofName || 'enrollment-document')
-                          .catch((error) => showToast(error.message, 'error'))}
+                        onClick={() => viewFile(() => loadSchoolIdProof(request.schoolIdProofPath, request.schoolIdProofName))}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-primary-600 text-primary-700 hover:bg-primary-50"
                       >
                         View Updated School ID / Enrollment Proof

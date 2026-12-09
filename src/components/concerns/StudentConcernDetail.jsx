@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
 import { errorMessage } from '../../lib/supabase'
-import { getMyConcernDetail, openConcernAttachment, requestConcernWithdrawal, respondToFollowUp as sendFollowUpResponse } from '../../lib/concerns'
+import { getMyConcernDetail, loadConcernAttachment, requestConcernWithdrawal, respondToFollowUp as sendFollowUpResponse } from '../../lib/concerns'
 import MessageThread from './MessageThread'
 import { STAGE_ORDER, STAGE_LABELS, STAGE_COLORS, displayStage, historyLabel, humanize, stageLabel } from '../../utils/concernVocabulary'
 import { useToast } from '../../context/ToastContext'
 import { useFormDialog } from '../FormDialog'
+import { useFileViewer } from '../FileViewer'
 
 const LIFECYCLE_STAGES = STAGE_ORDER.map(key => [key, STAGE_LABELS[key]])
 
@@ -27,6 +28,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   const [followUps, setFollowUps] = useState([])
   const [disposition, setDisposition] = useState(null)
   const { showToast } = useToast()
+  const viewFile = useFileViewer()
   const openDialog = useFormDialog()
 
   useEffect(() => {
@@ -178,7 +180,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
                   <button
                     type="button"
                     key={f.id}
-                    onClick={() => openConcernAttachment(f.id).catch(error => showToast(errorMessage(error, 'Unable to download attachment.'), 'error'))}
+                    onClick={() => viewFile(() => loadConcernAttachment(f.id))}
                     className="block w-full text-left text-sm text-blue-600 hover:underline bg-gray-50 px-3 py-2 rounded-lg"
                   >
                     {f.name} ({(f.size / 1024).toFixed(1)} KB)

@@ -13,6 +13,7 @@ import { AuthProvider } from './context/AuthContext'
 import { LiveUpdatesProvider } from './context/LiveUpdatesContext'
 import { ToastProvider } from './context/ToastContext'
 import { DialogProvider } from './components/FormDialog'
+import { FileViewerProvider } from './components/FileViewer'
 import { listenForPreloadErrors, withStaleBuildReload } from './lib/staleBuild'
 import './index.css'
 
@@ -124,9 +125,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <LiveUpdatesProvider>
       <ToastProvider>
         <DialogProvider>
+        <FileViewerProvider>
         <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-gray-50 text-sm font-semibold text-primary-700">Loading Cupang System…</div>}>
           <RouterProvider router={router} />
         </Suspense>
+        </FileViewerProvider>
         </DialogProvider>
       </ToastProvider>
       </LiveUpdatesProvider>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { accounts, formatGradeSection } from '../../lib/accounts'
-import { openStoredFile } from '../../lib/storage'
+import { loadSchoolIdProof } from '../../lib/storage'
+import { useFileViewer } from '../FileViewer'
 
 const EnrollmentValidationHistory = ({ studentId }) => {
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const viewFile = useFileViewer()
 
   useEffect(() => {
     if (!studentId) return
@@ -39,8 +41,7 @@ const EnrollmentValidationHistory = ({ studentId }) => {
   const proofLink = (record) => record.schoolIdProofPath ? (
     <button
       type="button"
-      onClick={() => openStoredFile('school-id-proofs', record.schoolIdProofPath, record.schoolIdProofName || 'enrollment-document')
-        .catch((openError) => setError(openError.message))}
+      onClick={() => viewFile(() => loadSchoolIdProof(record.schoolIdProofPath, record.schoolIdProofName))}
       className="text-primary-700 font-medium hover:underline break-all text-left"
     >
       {record.schoolIdProofName || 'View School ID'}

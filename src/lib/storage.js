@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { fileKind } from './fileKind'
 
 // Concern attachments. School ID proofs use the limit in lib/accounts/rules.
 export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024
@@ -117,16 +118,21 @@ export const signedUrl = async (bucket, path, { expiresIn = 3600, download } = {
   return data?.signedUrl || null
 }
 
-// Opens a private file in a new tab (replaces downloadProtectedFile for
-// files that live in Storage).
-export const openStoredFile = async (bucket, path, filename) => {
-  // Open the tab first so pop-up blockers treat it as a user action.
-  const tab = window.open('', '_blank')
-  const url = await signedUrl(bucket, path, { expiresIn: 300, download: filename || true })
-  if (!url) {
-    tab?.close()
-    throw new Error('Unable to open the file. It may have been removed.')
-  }
-  if (tab) tab.location.href = url
-  else window.location.href = url
+// What the file viewer needs to show a private file: a short-lived link that
+// displays it, and one that downloads it under its original name. Throws a
+// message ready to show when the file can't be read.
+export const storedFileLinks = async (bucket, path, name) => {
+  const [viewUrl, downloadUrl] = await Promise.all([
+    signedUrl(bucket, path, { expiresIn: 300 }),
+    signedUrl(bucket, path, { expiresIn: 300, download: name || true }),
+  ])
+  if (!viewUrl || !downloadUrl) throw new Error('Unable to open the file. It may have been removed.')
+  return { viewUrl, downloadUrl }
+}
+
+// A school ID or enrollment proof, ready for the file viewer.
+export const loadSchoolIdProof = async (path, name) => {
+  const displayName = name || 'enrollment-document'
+  const links = await storedFileLinks('school-id-proofs', path, displayName)
+  return { name: displayName, kind: fileKind({ name, path }), ...links }
 }
