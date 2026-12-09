@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import {
   getMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from '../lib/notifications'
 import { useLiveTopic } from '../context/LiveUpdatesContext'
+import { useAuth } from '../context/AuthContext'
+import { concernLink } from '../lib/concernLink'
 
 const STATUS_TEXT_COLORS = {
   pending: 'text-gray-800',
@@ -32,6 +36,10 @@ const NotificationFab = ({ visible = true }) => {
   const [notifications, setNotifications] = useState([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  // Students and the guidance counselor have a dashboard that opens a concern.
+  const linkFor = (notification) => concernLink(user?.role, notification.concernId)
 
   // A new notification, an announcement from another screen, a reconnect or
   // the tab waking up reloads the list.
@@ -137,6 +145,11 @@ const NotificationFab = ({ visible = true }) => {
                       key={n.id}
                       onClick={() => {
                         if (!n.read) markAsRead(n.id)
+                        const link = linkFor(n)
+                        if (link) {
+                          setOpen(false)
+                          navigate(link)
+                        }
                       }}
                       className={`block w-full text-left px-4 py-3 border-b cursor-pointer transition ${n.urgent
                         ? 'border-red-200 bg-red-50 hover:bg-red-100'
@@ -152,8 +165,11 @@ const NotificationFab = ({ visible = true }) => {
                           <span className="block text-[11px] text-gray-500 mt-1">
                             {new Date(n.createdAt).toLocaleString()}
                           </span>
-                          {!n.read && <span className="sr-only">Unread. Select to mark as read.</span>}
+                          {linkFor(n)
+                            ? <span className="sr-only">{n.read ? 'Select to open the concern.' : 'Unread. Select to open the concern.'}</span>
+                            : !n.read && <span className="sr-only">Unread. Select to mark as read.</span>}
                         </span>
+                        {linkFor(n) && <ChevronRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />}
                       </span>
                     </button>
                   ))

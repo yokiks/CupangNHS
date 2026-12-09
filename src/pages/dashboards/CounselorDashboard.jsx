@@ -10,6 +10,7 @@ import StudentAccountManager from '../../components/registrations/StudentAccount
 import { openOverallReport } from '../../components/concerns/ConcernReport'
 import { generateConcernReport, updateConcernStatus } from '../../lib/caseWork'
 import DashboardHeading from './DashboardHeading'
+import { useConcernFromLink } from './useConcernFromLink'
 
 const CounselorDashboard = () => {
   const { user } = useAuth()
@@ -33,6 +34,17 @@ const CounselorDashboard = () => {
         .catch(() => {})
     }
   }, [announce])
+
+  // A notification link opens its case. A still-pending concern is marked
+  // read, as when it is opened from the list; for any other status the
+  // database refuses the change, which is ignored.
+  useConcernFromLink(useCallback((concernId) => {
+    setReviewConcernId(concernId)
+    setReviewUnreadMessages(0)
+    updateConcernStatus(concernId, 'read')
+      .then(() => announce('concerns'))
+      .catch(() => {})
+  }, [announce]))
 
   // Stable, so a Dashboard re-render never looks like a new panel to the
   // review panel's effects.
