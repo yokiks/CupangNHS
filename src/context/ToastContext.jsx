@@ -61,7 +61,7 @@ const ToastContainer = ({ toasts, onRemove }) => {
   if (toasts.length === 0) return null
 
   return (
-    <div className="fixed right-4 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 pointer-events-none sm:right-6 sm:top-6" aria-live="polite">
+    <div className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 pointer-events-none sm:right-6 sm:top-6" aria-live="polite">
       {toasts.map(t => (
         <div
           key={t.id}

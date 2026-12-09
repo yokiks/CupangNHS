@@ -10,6 +10,11 @@
   body {
     @apply bg-gray-50 font-sans antialiased text-gray-800;
     text-rendering: optimizeLegibility;
+    /* index.html sets viewport-fit=cover, so the page reaches under the
+       notch. Keep content clear of it in landscape; the navbar, footer,
+       toasts and full-screen dialogs pad for the top and bottom insets. */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   
   /* Optimize scrolling performance */

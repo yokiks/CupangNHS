@@ -253,7 +253,7 @@ const Dashboard = () => {
                     ) : (
                       <span>{user.firstName?.[0]}{user.lastName?.[0]}</span>
                     )}
-                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black bg-opacity-55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[11px] font-semibold text-white sm:py-2 sm:text-xs">
                       <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                       Upload
                     </span>
@@ -434,7 +434,7 @@ const Dashboard = () => {
       )}
 
       {showPhotoModal && user?.role === 'student' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Profile Picture</h2>
@@ -481,7 +481,7 @@ const Dashboard = () => {
       )}
 
       {cropImageUrl && user?.role === 'student' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Crop Picture</h2>

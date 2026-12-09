@@ -167,7 +167,7 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
   if (!data) {
     if (loadError) return null
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
         <div className="bg-white rounded-xl p-8">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading concern details...</p>
@@ -188,8 +188,8 @@ const ReviewPanel = ({ onClose, onPrint, unreadMessages = 0 }) => {
   ]
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white shadow-2xl w-full max-w-4xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="concern-review-title" className="bg-white shadow-2xl w-full max-w-4xl h-full overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-200 p-4 sm:p-6 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center z-10">
           <div className="min-w-0">

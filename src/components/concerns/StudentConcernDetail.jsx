@@ -45,7 +45,7 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
         <div className="bg-white rounded-xl p-8 text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading concern details...</p>
@@ -97,8 +97,8 @@ const StudentConcernDetail = ({ concernId, onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center sm:p-4">
-      <div role="dialog" aria-modal="true" aria-label="Concern details" className="bg-white shadow-2xl w-full max-w-3xl h-[100dvh] overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:p-4">
+      <div role="dialog" aria-modal="true" aria-label="Concern details" className="bg-white shadow-2xl w-full max-w-3xl h-full overflow-y-auto overscroll-contain sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
         <div className="sticky top-0 bg-white border-b border-gray-200 px-4 py-3 sm:p-6 flex justify-between items-center gap-3 z-10">
           <h2 className="text-lg sm:text-xl font-bold text-primary-600">Concern Details</h2>
           <button

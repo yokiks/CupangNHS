@@ -282,7 +282,7 @@ const StudentAccountManager = ({ onStatusUpdated }) => {
       )}
 
       {selectedPhotoAccount && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
           <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-gray-900">Student Picture</h2>

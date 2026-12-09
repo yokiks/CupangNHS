@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -40,19 +40,19 @@ const navLinks = (user) => {
 const STYLES = {
   desktop: {
     item: 'px-3 xl:px-4 py-2 rounded-lg transition-all duration-300 flex items-center gap-2 whitespace-nowrap',
-    active: 'bg-white bg-opacity-20 font-semibold shadow-lg backdrop-blur-sm',
-    idle: 'hover:bg-white hover:bg-opacity-10',
+    active: 'bg-white/20 font-semibold shadow-lg backdrop-blur-sm',
+    idle: 'hover:bg-white/10',
     icon: 'w-4 h-4',
-    logout: 'px-3 xl:px-4 py-2 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg transition-all duration-300 font-semibold shadow-lg backdrop-blur-sm flex items-center gap-2 whitespace-nowrap',
+    logout: 'px-3 xl:px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition-all duration-300 font-semibold shadow-lg backdrop-blur-sm flex items-center gap-2 whitespace-nowrap',
   },
   mobile: {
     item: 'flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-300',
-    active: 'bg-white bg-opacity-20 font-semibold shadow-lg',
-    idle: 'hover:bg-white hover:bg-opacity-10',
+    active: 'bg-white/20 font-semibold shadow-lg',
+    idle: 'hover:bg-white/10',
     icon: 'w-5 h-5',
-    logout: 'w-full flex items-center gap-3 px-4 py-3 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg transition-all duration-300 font-semibold shadow-lg',
+    logout: 'w-full flex items-center gap-3 px-4 py-3 bg-white/20 hover:bg-white/30 rounded-lg transition-all duration-300 font-semibold shadow-lg',
     // On phones Login is always the highlighted call to action.
-    login: 'flex items-center justify-center gap-3 px-4 py-3 bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg transition-all duration-300 font-semibold shadow-lg',
+    login: 'flex items-center justify-center gap-3 px-4 py-3 bg-white/20 hover:bg-white/30 rounded-lg transition-all duration-300 font-semibold shadow-lg',
   },
 };
 
@@ -102,8 +102,22 @@ const Navbar = () => {
     setIsMenuOpen(false);
   };
 
+  // Any route change closes the menu, including browser back/forward.
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setIsMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isMenuOpen]);
+
   return (
-    <nav className="sticky top-0 z-40 bg-gradient-to-r from-primary-700 via-primary-800 to-primary-700 text-white shadow-lg shadow-primary-900/10">
+    <nav className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-gradient-to-r from-primary-700 via-primary-800 to-primary-700 text-white shadow-lg shadow-primary-900/10">
       {/* Bottom accent line */}
       <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-white to-transparent opacity-20"></div>
 
@@ -134,7 +148,7 @@ const Navbar = () => {
             {/* Hamburger Button (Mobile Only) */}
             <button
               onClick={toggleMenu}
-              className="lg:hidden p-2.5 -mr-2.5 rounded-lg hover:bg-white hover:bg-opacity-10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-50 backdrop-blur-sm"
+              className="lg:hidden p-2.5 -mr-2.5 rounded-lg hover:bg-white/10 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-white/50 backdrop-blur-sm"
               aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={isMenuOpen}
               aria-controls="mobile-menu"
@@ -165,10 +179,10 @@ const Navbar = () => {
         <div
           id="mobile-menu"
           className={`lg:hidden overflow-hidden transition-all duration-300 ease-in-out ${
-            isMenuOpen ? 'max-h-[calc(100dvh-4.5rem)] overflow-y-auto opacity-100' : 'max-h-0 opacity-0'
+            isMenuOpen ? 'max-h-[calc(100dvh_-_4.5rem_-_env(safe-area-inset-top))] overflow-y-auto opacity-100' : 'max-h-0 opacity-0'
           }`}
         >
-          <div className="border-t border-white border-opacity-20 mt-2 pt-4 pb-4">
+          <div className="border-t border-white/20 mt-2 pt-4 pb-4">
             <ul className="flex flex-col gap-2">
               <NavItems
                 variant="mobile"
