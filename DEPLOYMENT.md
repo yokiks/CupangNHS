@@ -1,5 +1,7 @@
 # Deployment Guide
 
+> **Out of date.** This guide is for the old Express + MySQL backend in `server/`. Since 2026-12-08 the app runs on Supabase and is served by Cloudflare Workers; see "Deployment" in `README.md` and `supabase/README.md`. It is kept for reference.
+
 How to host the Cupang NHS Student Concern system on one Linux server (for example an Ubuntu 22.04/24.04 VPS) for the pilot. The setup is:
 
 ```
