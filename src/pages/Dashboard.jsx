@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useAnnounce } from '../context/LiveUpdatesContext'
 import { useFormDialog } from '../components/FormDialog'
 import { BadgeCheck, BookOpen, CalendarDays, Eye, Mail, UploadCloud, UserRound } from 'lucide-react'
 import Navbar from '../components/Navbar'
@@ -34,6 +35,7 @@ const StudentInfoItem = ({ icon: Icon, label, value }) => (
 const Dashboard = () => {
   const { user, refreshUser, updateUser } = useAuth()
   const { showToast } = useToast()
+  const announce = useAnnounce()
   const openDialog = useFormDialog()
   const [showForm, setShowForm] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -72,11 +74,11 @@ const Dashboard = () => {
     // old manual "Mark as Read" button.
     if (isCounselor && concern.status === 'pending') {
       updateConcernStatus(concern.id, 'read')
-        .then(() => window.dispatchEvent(new CustomEvent('concerns:refresh')))
+        .then(() => announce('concerns'))
         .catch(() => {})
     }
     setReviewConcernDeleted(!isCounselor && (concern.status === 'deleted' || concern.recordState === 'archived' || isDeletedView))
-  }, [isCounselor])
+  }, [isCounselor, announce])
 
   // Stable, so a Dashboard re-render never looks like a new panel to the
   // review panel's effects.

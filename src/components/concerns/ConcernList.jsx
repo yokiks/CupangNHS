@@ -10,7 +10,7 @@ import FollowUpQueue from './FollowUpQueue'
 import { displayStage, isFinalStage } from '../../utils/caseStages'
 import { listMyConcerns } from '../../lib/concerns'
 import { errorMessage } from '../../lib/supabase'
-import { onConcernActivity } from '../../lib/notifications'
+import { useAnnounce, useLiveTopic } from '../../context/LiveUpdatesContext'
 import { archiveConcern, getFlaggedStudents, listCaseQueue, listSchoolYears, unarchiveConcern, updateConcernStatus } from '../../lib/caseWork'
 
 const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 'follow_up', 'closure_review', 'closed', 'withdrawn']
@@ -18,6 +18,7 @@ const STAGE_FILTERS = ['triage', 'assessed', 'active_intervention', 'referred', 
 const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, generatingReport, refreshKey }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const announce = useAnnounce()
   const openDialog = useFormDialog()
   const [concerns, setConcerns] = useState([])
   const [filteredConcerns, setFilteredConcerns] = useState([])
@@ -46,9 +47,13 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
   const [currentPage, setCurrentPage] = useState(1)
   const PAGE_SIZE = 6
 
-  const fetchConcerns = useCallback(async (overrideStatus = null) => {
-    setLoadError('')
-    setLoading(true)
+  // quiet: a background reload after a live update keeps the list on screen
+  // instead of swapping it for the spinner.
+  const fetchConcerns = useCallback(async (overrideStatus = null, { quiet = false } = {}) => {
+    if (!quiet) {
+      setLoadError('')
+      setLoading(true)
+    }
     try {
       const params = new URLSearchParams()
       const currentStatus = overrideStatus ?? statusFilter
@@ -70,10 +75,13 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       setConcerns(visibleConcerns)
       setFilteredConcerns(visibleConcerns)
     } catch (error) {
+      // A background reload that fails leaves the list as it was; the next
+      // live update or the tab waking up tries again.
+      if (quiet) return
       console.error('Error fetching concerns:', error)
       setLoadError(errorMessage(error, 'Unable to load the concern queue. Check the connection and try again.'))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }, [statusFilter, categoryFilter, severityFilter, classificationFilter, assigneeFilter, dueStatusFilter, sortBy, sortOrder, isCounselor])
 
@@ -100,35 +108,10 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       .catch(() => setStudentActivity({ frequentReporters: [], frequentlyInvolved: [] }))
   }, [isCounselor, activitySchoolYearId, refreshKey, concerns])
 
-  useEffect(() => {
-    // Supabase Realtime. One action can write several rows (the concern, its
-    // history, a notification), so changes close together reload the list once.
-    let timer = null
-    const unsubscribe = onConcernActivity(() => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => fetchConcerns(), 400)
-    })
-
-    return () => {
-      window.clearTimeout(timer)
-      unsubscribe()
-    }
-  }, [fetchConcerns])
-
-  useEffect(() => {
-    const refresh = () => fetchConcerns()
-    window.addEventListener('concerns:refresh', refresh)
-    return () => window.removeEventListener('concerns:refresh', refresh)
-  }, [fetchConcerns])
-
-  useEffect(() => {
-    const markRead = (event) => {
-      const concernId = Number(event.detail?.concernId)
-      setConcerns(prev => prev.map(c => c.id === concernId ? { ...c, unreadMessages: 0 } : c))
-    }
-    window.addEventListener('concern:messages-read', markRead)
-    return () => window.removeEventListener('concern:messages-read', markRead)
-  }, [])
+  // A concern created or changed, a new message or notification, a thread
+  // marked read, a reconnect or the tab waking up. The live-updates module
+  // merges changes close together into one reload.
+  useLiveTopic('concerns', () => fetchConcerns(null, { quiet: true }))
 
   useEffect(() => {
     // The stage shown can differ from the stored stage for concerns nobody has
@@ -163,7 +146,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       ))
       await updateConcernStatus(concernId, newStatus)
       fetchConcerns()
-      window.dispatchEvent(new CustomEvent('notifications:refresh'))
+      announce('notifications')
     } catch {
       showToast('Failed to update status. Please try again.', 'error')
       fetchConcerns()
@@ -211,7 +194,7 @@ const ConcernList = ({ isCounselor, onViewReport, onGenerateOverallReport, gener
       showToast(res?.message || 'Concern restored.', 'success')
       setCurrentPage(1)
       await fetchConcerns(statusFilter)
-      window.dispatchEvent(new CustomEvent('notifications:refresh'))
+      announce('notifications')
     } catch (error) {
       showToast(errorMessage(error, 'Failed to restore concern. Please try again.'), 'error')
     } finally {

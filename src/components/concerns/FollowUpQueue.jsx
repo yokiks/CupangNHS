@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getMyFollowUpQueue } from '../../lib/caseWork'
+import { useLiveTopic } from '../../context/LiveUpdatesContext'
 
 const QUEUES = [
   ['all', 'My follow-ups'], ['today', 'Due today'], ['due_soon', 'Due soon'], ['overdue', 'Overdue'], ['high_risk', 'High-Risk'], ['legacy', 'Legacy review'],
@@ -15,7 +16,7 @@ const FollowUpQueue = ({ onOpenConcern }) => {
     finally { setLoading(false) }
   }
   useEffect(() => { setLoading(true); load() }, [queue])
-  useEffect(() => { const refresh = () => load(); window.addEventListener('followups:refresh', refresh); return () => window.removeEventListener('followups:refresh', refresh) }, [queue])
+  useLiveTopic('followups', () => load())
 
   const countFor = key => key === 'all' ? data.followUps.length : ({ today: data.counts.due_today, legacy: data.counts.legacy_unscheduled }[key] ?? data.counts[key] ?? 0)
   return <section className="mb-6 rounded-xl border border-cyan-200 bg-cyan-50 p-4">

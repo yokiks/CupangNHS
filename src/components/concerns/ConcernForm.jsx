@@ -148,9 +148,6 @@ const ConcernForm = ({ onSubmitted }) => {
       })
       setSelectedGroupKey('')
       setInvolvedStudents([])
-      window.dispatchEvent(new CustomEvent('notifications:push', {
-        detail: { message: `Concern submitted: ${formData.title}` }
-      }))
       onSubmitted?.()
       if (failedFiles.length > 0) {
         showToast(`Concern submitted, but these attachments could not be uploaded: ${failedFiles.join(', ')}. Please bring them to the Guidance Office.`, 'error')

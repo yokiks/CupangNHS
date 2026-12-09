@@ -21,6 +21,7 @@ const CONCERN_TITLE = `E2E Concern ${ts}`;
 const CONCERN_DESC = "This concern was created by an automated E2E test.";
 const STUDENT_MESSAGE = `I forgot to mention the missed classes were in week 3 (${ts}).`;
 const COUNSELOR_REPLY = `Thank you. Let us meet to plan tutoring (${ts}).`;
+const LIVE_REPLY = `This reply should appear without a reload (${ts}).`;
 const futureLocal = days => {
     const date = new Date(Date.now() + days * 86400000);
     date.setHours(10, 0, 0, 0);
@@ -402,5 +403,34 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         );
         expect(bellOnTop, "bell painted over the review panel").toBe(false);
         await panel.getByRole("button", { name: "Close", exact: true }).click();
+    });
+
+    test("17. A reply reaches the student's open thread without a reload", async ({ browser }) => {
+        const studentContext = await browser.newContext();
+        const counselorContext = await browser.newContext();
+        try {
+            const student = await studentContext.newPage();
+            await loginAsStudent(student);
+            await student.locator(".border.border-gray-200", { hasText: CONCERN_TITLE }).click();
+            await expect(student.getByText("Messages with the Guidance Office")).toBeVisible({ timeout: 10000 });
+            await expect(student.getByText(COUNSELOR_REPLY)).toBeVisible({ timeout: 10000 });
+            // Let the student's Realtime channel finish joining.
+            await student.waitForTimeout(2000);
+
+            const counselor = await counselorContext.newPage();
+            await loginAsCounselor(counselor);
+            const card = counselor.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
+            await card.getByRole("button", { name: /View \/ Review/i }).click();
+            const panel = counselor.locator(".fixed.inset-0.bg-black");
+            await panel.getByRole("button", { name: /Messages/ }).click();
+            await panel.getByPlaceholder("Write a message...").fill(LIVE_REPLY);
+            await panel.getByRole("button", { name: "Send", exact: true }).click();
+            await expect(panel.getByText(LIVE_REPLY)).toBeVisible({ timeout: 10000 });
+
+            await expect(student.getByText(LIVE_REPLY), "reply delivered live").toBeVisible({ timeout: 15000 });
+        } finally {
+            await studentContext.close();
+            await counselorContext.close();
+        }
     });
 });

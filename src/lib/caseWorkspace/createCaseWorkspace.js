@@ -1,14 +1,15 @@
 // The case workspace: one open case in the counselor's review panel. See
 // docs/architecture/2026-12-08-case-workspace-module.md.
 //
-// createCaseWorkspace({ db, concernId, toast, emit }) takes its dependencies
+// createCaseWorkspace({ db, concernId, toast, announce }) takes its dependencies
 // so tests can pass fakes; CaseProvider (src/context/CaseContext.jsx) builds
 // the real one.
 //   db         a Supabase client (rpc, and functions.invoke for the parent
 //              email)
 //   concernId  the case
 //   toast      (message, type) => void, for the success and error toasts
-//   emit       (eventName) => void, sends a window event
+//   announce   (topic) => void, tells other screens their data changed
+//              (the live-updates module)
 //
 // State: { caseData, nextStep, closureReview, procedures, busy, loading, error }.
 // Every save goes through run(), which reloads the case afterwards; nothing
@@ -20,11 +21,10 @@
 //                     refresh it once it has been loaded
 import { nextStep } from './rules'
 
-// Sent after every successful save, until the live-updates module replaces
-// window events.
-const DEFAULT_EVENTS = ['notifications:refresh']
+// Announced after every successful save unless the action names its own.
+const DEFAULT_TOPICS = ['notifications']
 
-export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = () => {} }) => {
+export const createCaseWorkspace = ({ db, concernId, toast = () => {}, announce = () => {} }) => {
   let state = {
     caseData: null,
     nextStep: null,
@@ -113,8 +113,8 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
   // action: {
   //   key        which action this is; busy holds it while it runs
   //   perform    ({ rpc, concernId }) => Promise of the action's result
-  //   events     window events to send after it succeeds (default
-  //              notifications:refresh)
+  //   topics     live-update topics to announce after it succeeds
+  //              (default notifications)
   //   closureReview  true when the result is a closure review to keep
   //   procedures true when it changes the case's procedures
   // }
@@ -142,7 +142,7 @@ export const createCaseWorkspace = ({ db, concernId, toast = () => {}, emit = ()
       action.procedures && proceduresLoaded ? fetchProcedures().catch(() => {}) : null,
     ])
     if (action.closureReview) setState({ closureReview: result })
-    for (const name of action.events || DEFAULT_EVENTS) emit(name)
+    for (const topic of action.topics || DEFAULT_TOPICS) announce(topic)
     const shown = typeof success === 'function' ? success(result) : success
     if (shown) toast(shown.message ?? shown, shown.type ?? 'success')
     done(action.key)
