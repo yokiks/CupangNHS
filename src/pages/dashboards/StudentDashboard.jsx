@@ -5,6 +5,7 @@ import ConcernList from '../../components/concerns/ConcernList'
 import StudentConcernDetail from '../../components/concerns/StudentConcernDetail'
 import DashboardHeading from './DashboardHeading'
 import StudentProfileCard from './StudentProfileCard'
+import { useConcernFromLink } from './useConcernFromLink'
 
 const StudentDashboard = () => {
   const { user, refreshUser } = useAuth()
@@ -24,6 +25,8 @@ const StudentDashboard = () => {
 
   // Archived concerns open the same read-only detail as active ones.
   const openConcern = useCallback(concern => setOpenConcernId(concern.id), [])
+  // A notification link opens its concern.
+  useConcernFromLink(setOpenConcernId)
 
   return (
     <>
