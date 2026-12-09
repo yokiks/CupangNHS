@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Mail } from 'lucide-react'
 import { loadConcernAttachment } from '../../lib/concerns'
 import { useFileViewer } from '../FileViewer'
 import { recordCaseClientEvent } from '../../lib/governance'
@@ -178,7 +179,7 @@ const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
     ['actions', '3', 'Plan response'],
     ['followup', '4', 'Follow up'],
     ['closure', '5', 'Close or reopen'],
-    ['messages', '✉', 'Messages'],
+    ['messages', <Mail key="icon" className="h-3 w-3" aria-hidden="true" />, 'Messages'],
   ]
 
   return (
