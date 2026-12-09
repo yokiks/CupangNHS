@@ -63,18 +63,6 @@ const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   const closeButtonRef = useRef(null)
-  const tabNavRef = useRef(null)
-
-  // Keep the active workflow tab visible in the horizontally scrolling tab strip (phones).
-  useEffect(() => {
-    const nav = tabNavRef.current
-    const tab = nav?.querySelector(`[data-tab="${activeTab}"]`)
-    if (!nav || !tab) return
-    const navBox = nav.getBoundingClientRect()
-    const tabBox = tab.getBoundingClientRect()
-    const left = nav.scrollLeft + (tabBox.left - navBox.left) - (navBox.width - tabBox.width) / 2
-    nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
-  }, [activeTab])
 
   // Focus and keyboard handling start once, when the case has loaded; a
   // reload after a save must not move focus out of the field being edited.
@@ -304,10 +292,11 @@ const ReviewPanel = ({ onClose, unreadMessages = 0 }) => {
             </div>
           </details>
 
-          <nav ref={tabNavRef} className="z-10 -mx-2 flex sm:sticky sm:top-[76px] gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1 shadow-sm" aria-label="Concern review sections">
+          {/* All six sections stay in view: 3 across on wider screens, 2 on phones. */}
+          <nav className="z-10 -mx-2 grid grid-cols-2 gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm sm:sticky sm:top-[76px] sm:grid-cols-3" aria-label="Concern review sections">
             {workflowSteps.map(([key, number, label]) => (
-              <button key={key} type="button" data-tab={key} aria-current={activeTab === key ? 'step' : undefined} onClick={() => setActiveTab(key)} className={`flex min-w-max items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${activeTab === key ? 'bg-white/20' : 'bg-gray-100'}`}>{number}</span>
+              <button key={key} type="button" aria-current={activeTab === key ? 'step' : undefined} onClick={() => setActiveTab(key)} className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-2 text-center text-sm font-bold leading-tight transition ${activeTab === key ? 'bg-primary-600 text-white shadow' : nextStep.key === key ? 'bg-primary-50 text-primary-800 ring-1 ring-primary-200' : 'text-gray-600 hover:bg-gray-100'}`}>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${activeTab === key ? 'bg-white/20' : 'bg-gray-100'}`}>{number}</span>
                 {label}
                 {key === 'messages' && unreadBadge > 0 && <span className="rounded-full bg-blue-600 px-1.5 text-xs text-white" aria-label={`${unreadBadge} new`}>{unreadBadge}</span>}
               </button>
