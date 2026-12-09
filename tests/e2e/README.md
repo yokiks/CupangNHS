@@ -82,16 +82,48 @@ project, and that project sends real email:
 - the student and parent addresses are `cupangnhs+e2e…@gmail.com`, so any
   email to them lands in the school's own inbox
 
-Afterwards, remove what the runs added (see below), then delete
+Afterwards, remove what the runs added (see "Cleaning up" below), then delete
 `E2E_ALLOW_LIVE_PROJECT` from `.env.e2e`.
 
 ## What a run leaves behind
 
-Each run adds one student (`e2e_student_<timestamp>`), their school ID upload
-and one concern. They don't affect later runs. To remove them, delete the
-`cupangnhs+e2estudent…@gmail.com` users under **Authentication → Users**:
-their profiles and concerns go with them. Their uploaded school IDs don't:
-delete those folders under **Storage → school-id-proofs** too.
+Each run adds one student (`e2e_student_<timestamp>`) with their roster row,
+school ID upload, notifications and audit events, plus one concern with its
+messages and follow-up. Later runs don't depend on any of it, so you can clear
+it whenever you like. Clearing it doesn't affect the tests either: they only
+need the counselor, the active school year and the settings above.
+
+## Cleaning up
+
+Don't delete the test users under **Authentication → Users**. That fails,
+because each concern's history still names its student. It would also leave
+the roster rows and audit events behind.
+
+1. Run `cleanup-test-data.sql`, in the project's **SQL Editor** or from the
+   repository root with the CLI linked to the project:
+   ```
+   npx supabase db query --remote -f tests/e2e/cleanup-test-data.sql
+   ```
+   Either everything is deleted or, if a step fails, nothing is. The script
+   refuses to run if an account with a test address isn't a student. Its
+   result shows what it deleted and lists the test students' school ID files
+   (`ss:///school-id-proofs/…`).
+2. Remove those files: delete their folders under **Storage →
+   school-id-proofs**, or pass the listed paths to the CLI:
+   ```
+   npx supabase storage rm --experimental --remote ss:///school-id-proofs/<id>/<file> ...
+   ```
+   SQL can't remove stored files; only the Storage API can.
+
+What the script leaves:
+
+- **The "overall report" audit entries from test 7.** They are recorded
+  under the counselor and look the same as real exports. On a project with
+  real data, keep them; on the `cupangnhs-e2e` project they do no harm.
+- **The emails** sent to `cupangnhs+e2e…@gmail.com` and the counselor alerts.
+  Delete those in the school's Gmail inbox.
+
+## Sign-in limit
 
 The sign-in function allows 10 sign-ins per username in 15 minutes. The spec
 signs in through the login page once per role and reuses the session, so a
