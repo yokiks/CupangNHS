@@ -369,7 +369,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
             if (request.url().includes("/rest/v1/rpc/get_my_notifications")) loads += 1;
         });
         await loginAsCounselor(page);
-        const bell = page.getByRole("button", { name: "Open notifications" });
+        const bell = page.getByRole("button", { name: /^Notifications(, \d+ unread)?$/ });
         await expect(bell).toBeVisible({ timeout: 10000 });
         await expect.poll(() => loads, { timeout: 10000 }).toBeGreaterThan(0);
         await page.waitForTimeout(1000);
@@ -388,7 +388,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
     test("16. The review panel covers the bell", async ({ page }) => {
         await loginAsCounselor(page);
-        const bell = page.getByRole("button", { name: "Open notifications" });
+        const bell = page.getByRole("button", { name: /^Notifications(, \d+ unread)?$/ });
         await expect(bell).toBeVisible({ timeout: 10000 });
         const box = await bell.boundingBox();
 
@@ -398,7 +398,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
 
         const bellOnTop = await page.evaluate(
-            ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[aria-label="Open notifications"]')),
+            ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[aria-label^="Notifications"]')),
             [box.x + box.width / 2, box.y + box.height / 2]
         );
         expect(bellOnTop, "bell painted over the review panel").toBe(false);
