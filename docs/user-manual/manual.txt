@@ -1,0 +1,190 @@
+TITLE CUPANG NHS STUDENT CONCERN SYSTEM<br/>USER MANUAL
+H Introduction
+P This manual explains how to use the Cupang National High School Student Concern System, a web platform where students report concerns privately to the Guidance Office and authorized school personnel handle each concern as a case until it is resolved. Part I is for students, and Part II is for guidance counselors.
+P The system is available at <b>https://cupangnhs.cupangnhs.workers.dev</b>. The Home, About, and Concerns pages can be read without signing in. All other pages require an approved account.
+P <b>If someone is in danger, do not wait for the system.</b> Go to the Guidance Office or tell any teacher, or call 911 (emergency), 1553 (NCMH Crisis Hotline, 24/7), or 163 (Bantay Bata).
+H System Requirements
+1. A computer, tablet, or mobile phone with a current web browser, such as Google Chrome, Microsoft Edge, or Safari.
+2. A stable internet connection.
+3. A Gmail address for the student and a Gmail address for the parent or guardian.
+4. The student's 12-digit Learner Reference Number (LRN).
+5. A photo or scan of the school ID in JPG, PNG, or PDF format, no larger than 10 MB.
+PART PART I. STUDENT GUIDE
+S 1. Creating an Account
+P Only students register themselves. Guidance counselor accounts are provided by the school.
+1. Open the system in a web browser and select <b>Create an Account</b>.
+2. Read the registration notice, then select <b>Continue to Registration</b>.
+3. Under <b>Student Details</b>, enter your first name, last name, Gmail address, grade (7 to 10), section, and LRN. The LRN has 12 digits and begins with 109323.
+4. Under <b>Parent / Guardian Information</b>, enter the full name, Gmail address, and mobile number of your parent or guardian. The mobile number has 11 digits and begins with 09.
+5. Under <b>Proof of Enrollment</b>, upload your school ID as a JPG, PNG, or PDF file of up to 10 MB.
+6. Under <b>Login Credentials</b>, choose a username and a password of at least 8 characters, then enter the password again.
+7. Select <b>Create Account</b>.
+P A field with a mistake turns red and shows a message explaining what to correct.
+S 2. Waiting for Approval
+P The Guidance Office checks your school ID and approves or rejects your registration. You cannot sign in until it is approved. If your registration is rejected, the reason tells you what to correct. Contact the Guidance Office for help.
+S 3. Signing In and Signing Out
+1. Select <b>Login</b> in the top menu.
+2. Enter your LRN or username and your password. Use the eye icon to show the password while typing.
+3. Select <b>Login</b>. Your dashboard opens.
+4. Select <b>Logout</b> when you finish, especially on a shared or school computer.
+P If the sign-in page says your account cannot be used, it is still pending approval, was rejected, is marked Graduated or Transferred, or has been archived. The page shows how to reach the Guidance Office.
+S 4. Resetting a Forgotten Password
+1. On the sign-in page, select <b>Forgot Password?</b>
+2. Enter the email address on your account and select <b>Send Reset Link</b>.
+3. Open the reset email. Check your Spam folder if it does not appear. The link expires after 1 hour.
+4. Enter a new password of at least 8 characters, different from your old password, and select <b>Reset Password</b>.
+5. Sign in with your new password.
+S 5. Navigating the Dashboard
+P The student dashboard has three parts.
+1. Your student profile, with your details and account status.
+2. The <b>+ Submit New Concern</b> button, shown only while your account is Active.
+3. <b>My concerns</b>, the list of every concern you have submitted. Use the search box, the stage and category filters, and the sort order to find a concern.
+P Only you and authorized school personnel can see your concerns.
+S 6. Submitting a Concern
+1. Select <b>+ Submit New Concern</b>.
+2. Choose the area that best matches your concern, then select the specific concern. If you choose an "other" option, describe it in the box that appears.
+3. Answer every question in the <b>Immediate safety check</b>. Each question can be answered Yes, No, I am not sure, or Prefer to explain in the description.
+4. Enter a <b>Title</b> and a <b>Description</b> of what happened.
+5. Under <b>Incident details</b>, add when and where it happened and any other helpful information. Leave a field blank if you are unsure.
+6. Optionally, under <b>Involved Students</b>, type at least 2 letters of a name or LRN, select the student, and choose their role: Affected student, Person reported, Witness, or Other / unsure.
+7. Optionally, attach up to 10 files in JPG, PNG, PDF, DOC, or DOCX format, each up to 10 MB.
+8. Select <b>Submit Concern</b>. The concern appears at the top of My concerns.
+P If you answer Yes to the question about immediate danger, the form shows <b>Get immediate help now</b>. Get help first. Submitting the form does not guarantee an immediate response, but you may still finish submitting it.
+S 7. Following Your Concern
+P Open a concern from My concerns to see its details, its progress, and its case history. The progress bar moves through these stages:
+1. <b>Submitted</b>: the Guidance Office has received your concern.
+2. <b>Under review</b>: the Guidance Office is checking the concern and deciding the next support step.
+3. <b>Assessed</b>: the Guidance Office will arrange or record the appropriate support.
+4. <b>Support in progress</b>: support actions are under way.
+5. <b>Referred</b>: a referral or handoff to other support is being monitored.
+6. <b>Follow-up</b>: a follow-up contact or appointment is being arranged.
+7. <b>Closure review</b>: the Guidance Office is completing the final case review.
+8. <b>Resolved</b>: the concern is resolved. A closing summary may be shown.
+P A concern may also show <b>Withdrawn</b> after an approved withdrawal request. The school record is kept.
+S 8. Sending Messages and Files
+1. Open the concern and go to <b>Messages with the Guidance Office</b>.
+2. Write your message, attach files if needed, and send it.
+P Use messages to add details, answer questions, or send more files. Messages are turned off once a concern is resolved or archived. For emergencies, go to the Guidance Office instead of sending a message.
+S 9. Responding to Follow-up Appointments
+1. Open the concern and find <b>Guidance Follow-up Appointments</b>.
+2. Select <b>I will attend</b> to confirm the appointment.
+3. If you cannot attend, select <b>Request another schedule</b>, enter when you are available, and select <b>Send request</b>.
+S 10. Requesting Withdrawal of a Concern
+1. Open the concern and find <b>Request withdrawal</b>.
+2. Select <b>Submit withdrawal request</b>.
+3. Explain why you want to withdraw the concern, then select <b>Submit request</b>.
+P The Guidance Office reviews every request. A withdrawal never deletes the school case history.
+S 11. Revalidating Your Enrollment
+P When a new school year begins, returning students must confirm their enrollment. Your account shows <b>For Revalidation</b>, and you cannot submit new concerns until revalidation is approved.
+1. Sign in. The <b>Enrollment Revalidation Required</b> page opens automatically.
+2. Check the grade level filled in from your previous enrollment and enter your new section.
+3. Upload your new school ID or enrollment proof as a JPG, PNG, or PDF file of up to 10 MB.
+4. Select <b>Upload and Request Approval</b>.
+P Your account becomes Active again once the Guidance Office approves the request.
+S 12. Understanding Your Account Status
+1. <b>Pending Approval</b>: your registration is waiting for the Guidance Office. You cannot sign in yet.
+2. <b>Active</b>: you can sign in and submit concerns.
+3. <b>For Revalidation</b>: you can sign in but must revalidate before submitting concerns.
+4. <b>Inactive</b>: you can sign in and read past concerns but cannot submit new ones.
+5. <b>Graduated</b>, <b>Transferred</b>, <b>Rejected Registration</b>, or <b>Archived</b>: you cannot sign in. Contact the Guidance Office if you need help.
+S 13. Notifications
+1. Select the bell button in the corner of the page to read your notifications. The number on the bell shows how many are unread.
+2. Select a notification to mark it as read, or select <b>Mark all read</b> to mark every notification as read. Open the concern from My concerns to see the details.
+P You are notified when the Guidance Office sends you a message, when the status of your concern changes, when a case is reopened, and when a parent email is sent. Pages update automatically while they are open.
+PART PART II. GUIDANCE COUNSELOR GUIDE
+S 1. Signing In
+P Guidance counselor accounts are provided by the school. Sign in on the same page as students using your username and password. The counselor dashboard opens, and a <b>School Years</b> link appears in the top menu.
+S 2. Navigating the Dashboard
+P The counselor dashboard has two areas.
+1. <b>Account and enrollment review</b>, at the top, holds Student Registration Review, Enrollment Revalidation Review, and Student Account Management. Clear these first so that no student waits to sign in.
+2. The <b>Concern queue</b>, below it, lists every concern. The <b>Workspace overview</b> counts new, in-progress, and resolved concerns, urgent alerts, and follow-ups due. Select <b>View cases</b> on a count to filter the queue.
+S 3. Reviewing New Registrations
+1. Open <b>Student Registration Review</b>.
+2. Open the uploaded school ID and check that it matches the student's name, LRN, grade, and section.
+3. Select <b>Approve</b> to let the student sign in, or select <b>Reject</b> and enter the reason. The student sees the reason so they know what to correct.
+S 4. Reviewing Revalidation Requests
+1. Open <b>Enrollment Revalidation Review</b>. <b>Awaiting Student Submission</b> lists students who have not yet submitted, and <b>Pending Revalidation Review</b> lists requests waiting for you.
+2. Compare the previous enrollment with the new grade, section, and uploaded proof.
+3. For requests marked <b>Catch-up / Manual Review</b> or <b>Guidance-Enabled Manual Review</b>, verify the proof carefully before approving.
+4. Select <b>Approve</b> to make the student Active for the current school year, or select <b>Reject</b> and enter the reason.
+S 5. Managing Student Accounts
+1. Open <b>Student Account Management</b> to see every student account.
+2. To change a status, choose Active, Inactive, Graduated, or Transferred, then select <b>Update</b>.
+3. To archive an account, select <b>Archive</b> and enter a reason. The student can no longer sign in, but all records are kept.
+4. To bring back an archived account, select <b>Restore to Inactive</b>.
+5. Select <b>View Account</b> to open a student's profile and see their details, concerns, and enrollment history, including each school year, grade and section, school ID, and approver.
+S 6. Working the Concern Queue
+1. Use <b>Quick views</b> to open common lists: All active cases, New (not opened), High-Risk, Unassessed, and Overdue follow-ups.
+2. Filter by stage, category, severity, classification, assignee, or deadline, or search by title, description, student, or case ID.
+3. Handle concerns marked <b>Urgent - awaiting acknowledgment</b> first. These were submitted with a Yes answer to a safety question.
+4. Select a concern to open it. Opening a new concern tells the student it has been seen.
+S 7. Handling Urgent Alerts
+1. Open the urgent concern.
+2. Under <b>Initial action taken</b>, record the immediate contact, safeguarding step, or referral action already taken.
+3. Select <b>Acknowledge urgent alert</b>.
+P Acknowledging an alert does not replace the assessment.
+S 8. Reviewing and Assessing a Case
+P Opening a concern shows the <b>Concern Review</b> panel. The <b>Recommended next step</b> box tells you what the case needs now, and the tabs follow the case in order.
+1. In <b>Review intake</b>, read the student's account, the involved students, the attachments, and the safety answers.
+2. In <b>Assess and classify</b>, assign the case owner. A case is assigned automatically when there is only one active guidance counselor.
+3. Review the suggested assessment, which the system drafts from the report in English or Tagalog. Select <b>Regenerate draft</b> to create a new one.
+4. Select the severity (General, Moderate, or High-Risk) and the confidentiality level, explain your decision, and select <b>Save assessment</b>. A High-Risk case requires an assigned owner and a response deadline.
+5. Under <b>Case type and routing</b>, select any special classification that applies, such as Anti-Bullying, Child Protection/CPC, or Mental Health and Well-Being, with a reason for each.
+6. Confirm, remove, or add the suggested procedures and references.
+7. Complete the procedure checkpoints with a completion note for each.
+S 9. Planning the Response
+1. Open <b>Plan response</b>.
+2. Add an intervention with its type, responsible counselor, and target outcome, then choose <b>Planned</b> or <b>Start now</b>. Mark it complete with its outcome when finished.
+3. Create a referral plan with the destination, the reason, the minimum information disclosed, and the authority or consent note.
+4. Add a coordination record for each person contacted, with the method, the information disclosed, and the agreed action.
+P Contact with other people is never automatic. It happens only when you record it.
+S 10. Scheduling Follow-ups
+1. Open <b>Follow up</b> and enter the follow-up owner, the contact or session type, the date and time, and the planned next action.
+2. Optionally, tick <b>Share approved appointment details with the student</b> and add a note. The student can then confirm the appointment or request another schedule.
+3. To complete a follow-up, select <b>Record outcome</b> and enter the progress and outcome, the remaining risk, and the next action. You may schedule the next follow-up at the same time.
+4. Use <b>Reschedule follow-up</b>, <b>Cancel follow-up</b>, or <b>Mark missed</b> as needed. Each change requires a reason and stays in the case history.
+P The <b>Follow-up work queue</b> lists follow-ups that are due today, due soon, or overdue.
+S 11. Notifying a Parent or Guardian
+1. In <b>Plan response</b>, go to <b>Documented parent/guardian email</b>.
+2. Enter why contact is appropriate, the minimum information to disclose, and the authority or consent note.
+3. Select <b>Send documented parent email</b> and confirm.
+P The email goes to the parent or guardian on file for the student who reported the concern and for each involved student. Every delivery attempt is recorded, and the student is told when an email was sent.
+S 12. Exchanging Messages and Internal Notes
+1. Open the <b>Messages</b> tab.
+2. Write a reply to the student and send it, attaching files if needed.
+3. To keep a note for the Guidance Office only, tick <b>Internal note (not visible to the student)</b> and select <b>Save note</b>.
+S 13. Deciding Withdrawal Requests
+1. Open the case and go to <b>Close or reopen</b>.
+2. Select <b>Approve</b> or <b>Reject</b> on the withdrawal request.
+3. Enter an internal decision note and an explanation for the student, then confirm.
+S 14. Closing and Reopening a Case
+1. Open <b>Close or reopen</b> and select <b>Run closure review</b>. It lists anything still open, such as interventions, referrals, follow-ups, or procedure checkpoints.
+2. Resolve every blocker, then complete the closing dispositions and the summary the student will see.
+3. Select <b>Close case</b> and confirm. The case becomes read-only.
+4. To reopen a closed case, select <b>Reopen case</b>, enter the reason, and choose the stage to return it to. The closure remains in the case history.
+S 15. Archiving and Restoring Records
+1. On a finished case in the queue, select <b>Archive record</b> and enter the reason. The case moves to the <b>Records Archive</b>, and the student keeps read-only access.
+2. To return a case to the active queue, open the Records Archive, select <b>Restore</b>, and enter the reason.
+S 16. Printing Reports
+1. Inside a case, select <b>Print Report</b> to open a printable case report.
+2. Above the concern queue, select <b>Generate Overall Report</b> for a summary of all concerns, including students who appear in two or more concerns this school year.
+P Allow pop-ups for the site if a report does not open. Use the browser's print dialog to print or save the report as a PDF.
+S 17. Managing School Years
+1. Select <b>School Years</b> in the top menu. Only one school year can be active at a time.
+2. To start a new school year, enter the start and end years and select <b>Create &amp; Activate</b>. This starts annual revalidation for all returning students.
+3. Select <b>Activate</b> to switch to an existing school year, or <b>Archive</b> to make a past school year view-only.
+4. Select <b>View Report</b> for a printable school year summary of enrollment validations, student statuses, revalidations, concerns by status and category, and students by grade and section.
+P Create a new school year only when enrollment has opened, because every returning student is asked to revalidate from that moment.
+S 18. Notifications
+P The bell button shows notifications when a student submits a concern or sends a message, and when a follow-up is assigned to you, due today, or overdue. Overdue High-Risk follow-ups are marked <b>URGENT</b>. The Guidance Office also receives an email when a student submits a concern. Urgent concerns are always emailed.
+H Troubleshooting
+1. If the page says "Your session has ended. Please sign in again.", sign in again.
+2. If you cannot sign in after registering, your account is still pending approval. Wait for the Guidance Office or visit the office.
+3. If the <b>+ Submit New Concern</b> button is missing, your account is not Active. The yellow box on your dashboard explains why.
+4. If you are always taken to the revalidation page, a new school year has started. Submit your revalidation and wait for approval.
+5. If the reset email does not arrive, check your Spam folder and the email address you entered. Wait a few minutes before requesting again, because repeated requests are blocked for a while.
+6. If a reset link is invalid or expired, request a new one. Links last 1 hour.
+7. If a file does not upload, use JPG, PNG, or PDF (concerns also accept DOC and DOCX), each no larger than 10 MB.
+8. If a report or printout does not open, allow pop-ups for the site in your browser and try again.
+9. If the page goes blank or reloads by itself, the system was just updated. The page reloads once to load the new version. Refresh the page if it stays blank.
+10. For further help, visit the Guidance Office during school hours or email 301420@deped.gov.ph.
