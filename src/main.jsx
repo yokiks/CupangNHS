@@ -10,6 +10,7 @@ import App from './App.jsx'
 import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import { AuthProvider } from './context/AuthContext'
+import { LiveUpdatesProvider } from './context/LiveUpdatesContext'
 import { ToastProvider } from './context/ToastContext'
 import { DialogProvider } from './components/FormDialog'
 import { listenForPreloadErrors, withStaleBuildReload } from './lib/staleBuild'
@@ -120,6 +121,7 @@ const router = createBrowserRouter(
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AuthProvider>
+      <LiveUpdatesProvider>
       <ToastProvider>
         <DialogProvider>
         <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-semibold text-primary-700">Loading Cupang System…</div>}>
@@ -127,6 +129,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         </Suspense>
         </DialogProvider>
       </ToastProvider>
+      </LiveUpdatesProvider>
     </AuthProvider>
   </React.StrictMode>,
 )

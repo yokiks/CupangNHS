@@ -3,8 +3,8 @@ import {
   getMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
-  onMyNotifications,
 } from '../lib/notifications'
+import { useLiveTopic } from '../context/LiveUpdatesContext'
 
 const STATUS_TEXT_COLORS = {
   pending: 'text-gray-800',
@@ -24,21 +24,26 @@ const getNotificationStatus = (notification) => {
   return 'pending'
 }
 
-const NotificationFab = () => {
+// Rendered once, in the root layout (App.jsx). visible is false on pages
+// without PageBackground; the bell stays mounted there, so its list isn't
+// reloaded on every page change.
+const NotificationFab = ({ visible = true }) => {
   const [unreadCount, setUnreadCount] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
 
+  // A new notification, a reconnect or the tab waking up reloads the list.
+  useLiveTopic('notifications', () => refresh(false))
+
+  useEffect(() => {
+    if (!visible) setOpen(false)
+  }, [visible])
+
   useEffect(() => {
     refresh()
-    const interval = setInterval(() => {
-      refresh(false)
-    }, 30000)
 
-    // Supabase Realtime: reload the list whenever a notification arrives.
-    const unsubscribe = onMyNotifications(() => refresh(false))
-
+    // Until the remaining window events move to live updates (PR 2).
     const onExternalRefresh = () => refresh(false)
     const onPush = (e) => {
       const detail = e?.detail || {}
@@ -54,8 +59,6 @@ const NotificationFab = () => {
     window.addEventListener('notifications:refresh', onExternalRefresh)
     window.addEventListener('notifications:push', onPush)
     return () => {
-      clearInterval(interval)
-      unsubscribe()
       window.removeEventListener('notifications:refresh', onExternalRefresh)
       window.removeEventListener('notifications:push', onPush)
     }
@@ -92,6 +95,8 @@ const NotificationFab = () => {
       // ignore
     }
   }
+
+  if (!visible) return null
 
   return (
     <>

@@ -361,4 +361,46 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(dialog).not.toBeVisible({ timeout: 10000 });
         await expect(panel.getByText("Student is attending tutoring.")).toBeVisible({ timeout: 10000 });
     });
+
+    test("15. The bell loads once and stays loaded across page changes", async ({ page }) => {
+        let loads = 0;
+        page.on("request", (request) => {
+            if (request.url().includes("/rest/v1/rpc/get_my_notifications")) loads += 1;
+        });
+        await loginAsCounselor(page);
+        const bell = page.getByRole("button", { name: "Open notifications" });
+        await expect(bell).toBeVisible({ timeout: 10000 });
+        await expect.poll(() => loads, { timeout: 10000 }).toBeGreaterThan(0);
+        await page.waitForTimeout(1000);
+        const loadsBefore = loads;
+
+        const nav = page.getByRole("navigation");
+        await nav.getByRole("link", { name: "About" }).filter({ visible: true }).click();
+        await expect(page).toHaveURL(/\/about/);
+        await expect(bell).toBeVisible();
+        await nav.getByRole("link", { name: "Dashboard" }).filter({ visible: true }).click();
+        await expect(page).toHaveURL(/\/dashboard/);
+        await expect(bell).toBeVisible();
+        await page.waitForTimeout(1000);
+        expect(loads, "notification reloads caused by page changes").toBe(loadsBefore);
+    });
+
+    test("16. The review panel covers the bell", async ({ page }) => {
+        await loginAsCounselor(page);
+        const bell = page.getByRole("button", { name: "Open notifications" });
+        await expect(bell).toBeVisible({ timeout: 10000 });
+        const box = await bell.boundingBox();
+
+        const card = page.locator(".border.border-gray-200", { hasText: CONCERN_TITLE });
+        await card.getByRole("button", { name: /View \/ Review/i }).click();
+        const panel = page.locator(".fixed.inset-0.bg-black");
+        await expect(panel.getByText("Concern Review")).toBeVisible({ timeout: 10000 });
+
+        const bellOnTop = await page.evaluate(
+            ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[aria-label="Open notifications"]')),
+            [box.x + box.width / 2, box.y + box.height / 2]
+        );
+        expect(bellOnTop, "bell painted over the review panel").toBe(false);
+        await panel.getByRole("button", { name: "Close", exact: true }).click();
+    });
 });
