@@ -142,67 +142,6 @@ const About = () => {
             </div>
           </section>
 
-        {
-        /* School Gallery
-        <section className="bg-gradient-to-br from-primary-50 to-white rounded-2xl shadow-xl p-8 md:p-12 mb-16">
-          <div className="text-center mb-10">
-            <h2 className="text-3xl md:text-4xl font-bold text-primary-700 mb-4">School Gallery</h2>
-            <div className="w-24 h-1 bg-gradient-to-r from-primary-500 to-primary-700 mx-auto mb-4"></div>
-            <p className="text-gray-600 text-lg">
-              Take a look at some highlights from Cupang National High School.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="relative group overflow-hidden rounded-xl shadow-lg hover:shadow-2xl transition-all duration-300">
-                <img 
-                  src="/images/school4.jpg" 
-                  alt={`School ${i}`}
-                  className="w-full h-48 md:h-64 object-cover transform group-hover:scale-110 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-primary-900 to-transparent opacity-0 group-hover:opacity-70 transition-opacity duration-300"></div>
-              </div>
-            ))}
-          </div>  
-        </section> */}
-
-        {/* School Gallery
-        <section className="bg-gradient-to-br from-primary-50 to-white rounded-2xl shadow-xl p-8 md:p-12 mb-16">
-          <div className="text-center mb-10">
-            <h2 className="text-3xl md:text-4xl font-bold text-primary-700 mb-4">
-              School Gallery
-            </h2>
-            <div className="w-24 h-1 bg-gradient-to-r from-primary-500 to-primary-700 mx-auto mb-4"></div>
-            <p className="text-gray-600 text-lg">
-              Take a look at some highlights from Cupang National High School.
-            </p>
-          </div>
-
-          {/* Gallery Images */}
-          {/* <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
-            {[
-              "/images/school1.jpg",
-              "/images/school2.jpg",
-              "/images/school3.jpg",
-              "/images/school4.jpg",
-              "/images/school5.jpg",
-              "/images/school6.jpg",
-            ].map((img, index) => (
-              <div
-                key={index}
-                className="relative group overflow-hidden rounded-xl shadow-lg hover:shadow-2xl transition-all duration-300"
-              >
-                <img
-                  src={img}
-                  alt={`School ${index + 1}`}
-                  className="w-full h-48 md:h-64 object-cover transform group-hover:scale-110 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-primary-900 to-transparent opacity-0 group-hover:opacity-70 transition-opacity duration-300"></div>
-              </div>
-            ))}
-          </div>
-        </section> */}
-
         {/* School Gallery */}
         <section className="bg-gradient-to-br from-primary-50 to-white rounded-2xl shadow-xl p-8 md:p-12 mb-16">
           <div className="text-center mb-10">
