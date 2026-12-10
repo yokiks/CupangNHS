@@ -66,6 +66,20 @@ these differences.
 
    `.env.e2e` is git-ignored.
 
+## Trying the app by hand on the test project
+
+```
+npm run dev:test
+```
+
+Starts the app on http://localhost:3200 with `.env.e2e`, so it talks to
+`cupangnhs-e2e`, never the live site. It refuses to start if `.env.e2e` names
+the live project. Register a student there (any `@gmail.com` address works,
+since Confirm email is off), approve them as `e2e_counselor` in a private
+window, then sign in as the student. No email goes out and nothing reaches
+the live site. Clear test students with `cleanup-test-data.sql` when they use
+the `cupangnhs+e2e…@gmail.com` addresses; others stay until you delete them.
+
 ## Running against the live project
 
 Only while the school isn't using the site yet. Create `.env.e2e` with:
