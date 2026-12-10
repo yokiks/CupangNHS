@@ -20,6 +20,7 @@ as the working fallback until this version is finished.
 | `migrations/20261208001200_school_years.sql` | Create, activate and archive school years; the school-year report |
 | `migrations/20261208001300_governance.sql` | Specialized-staff access grants, scoped workspace, procedure checkpoints, case audit |
 | `migrations/20261208001400_reports_and_student_profile.sql` | Operational and trend reports; the counselor's student profile |
+| `migrations/20261210000100_person_reported_not_notified.sql` | The person reported gets no status-update notification, and their parent no parent email |
 | `seed.sql` | Demo roster and demo concerns (dev or demo projects only) |
 | `config.jsonc` | Supabase CLI settings; marks `sign-in` as needing no JWT |
 | `functions/sign-in/` | Edge Function: log in with username or LRN |

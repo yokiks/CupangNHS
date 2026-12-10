@@ -63,7 +63,7 @@ const CaseActionWorkspace = () => {
   const sendEmail = async () => {
     const confirmed = await openDialog({
       title: 'Email parent/guardian?',
-      description: 'The documented minimum information will be sent to the parent/guardian email addresses on file. Every delivery attempt is recorded.',
+      description: 'The documented minimum information will be sent to the parent/guardian email addresses on file. Parents of a student listed as the person reported are not emailed. Every delivery attempt is recorded.',
       submitLabel: 'Send email',
     })
     if (!confirmed) return
@@ -121,7 +121,7 @@ const CaseActionWorkspace = () => {
         <Field placeholder="Agreed action (optional)" value={coordination.agreedAction} onChange={e => setCoordination({ ...coordination, agreedAction: e.target.value })} />
       </div>
       <button disabled={busy || !coordination.personContacted || !coordination.contactMethod || !coordination.reason || !coordination.informationDisclosed || !coordination.authorityOrConsentNote} onClick={() => submit(caseActions.addCoordination(coordination), 'Coordination', () => setCoordination(emptyCoordination))} className="mt-2 rounded-lg bg-violet-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Add coordination record</button>
-      <div className="my-4 border-t" /><h4 className="font-bold">Documented parent/guardian email</h4><p className="text-xs text-gray-600">Every intended recipient gets a record before delivery is attempted.</p>
+      <div className="my-4 border-t" /><h4 className="font-bold">Documented parent/guardian email</h4><p className="text-xs text-gray-600">Every intended recipient gets a record before delivery is attempted. Parents of a student listed as the person reported are left out; contact them through a coordination record above.</p>
       <div className="mt-2 grid gap-2 md:grid-cols-3"><Text placeholder="Why contact is appropriate" value={email.reason} onChange={e => setEmail({ ...email, reason: e.target.value })} /><Text placeholder="Minimum information disclosed" value={email.informationDisclosed} onChange={e => setEmail({ ...email, informationDisclosed: e.target.value })} /><Text placeholder="Authority or consent note" value={email.authorityOrConsentNote} onChange={e => setEmail({ ...email, authorityOrConsentNote: e.target.value })} /></div>
       <button disabled={busy || !email.reason || !email.informationDisclosed || !email.authorityOrConsentNote} onClick={sendEmail} className="mt-2 rounded-lg bg-violet-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Send documented parent email</button>
       <div className="mt-3 space-y-2">{records.coordination.map(item => <article key={item.id} className="rounded-lg border bg-gray-50 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{humanize(item.coordinationType)} · {item.personContacted}</strong><b className={item.deliveryStatus === 'failed' ? 'text-red-700' : ''}>{humanize(item.deliveryStatus)}</b></div><p>{item.reason}</p><small>{item.contactMethod} · {item.coordinatedByName}</small><p className="text-xs"><b>Disclosure:</b> {item.informationDisclosed}</p>{item.outcome && <p className="text-xs"><b>Outcome:</b> {item.outcome}</p>}{item.agreedAction && <p className="text-xs"><b>Agreed action:</b> {item.agreedAction}</p>}{item.deliveryError && <p className="text-xs text-red-700">{item.deliveryError}</p>}</article>)}</div>
