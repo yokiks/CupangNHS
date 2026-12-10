@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:test": "node scripts/dev-test.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test:integration": "npm --prefix server run test",
     "test:e2e": "npx playwright test",
+    "tutorial:student": "npx playwright test -c playwright.tutorial.config.js student && node tests/tutorial/mux.mjs student",
+    "tutorial:counselor": "npx playwright test -c playwright.tutorial.config.js counselor && node tests/tutorial/mux.mjs counselor",
     "uat:pdf": "node scripts/build-uat-pdf.mjs",
     "uat:pdf:final": "node scripts/build-uat-final.mjs",
     "release:verify": "npm --prefix server run migration:rehearse && npm --prefix server run test && npm run build",

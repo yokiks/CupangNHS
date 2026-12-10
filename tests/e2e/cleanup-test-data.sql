@@ -11,7 +11,8 @@
 -- an account with a test address is anything but a student.
 --
 -- It can't delete files: Supabase only removes stored files through its
--- Storage API. The last result lists the test students' school ID files;
+-- Storage API. The last result lists the test students' files (school IDs,
+-- profile photos, concern attachments);
 -- remove them as the README describes. Running it again is safe: with no
 -- test students left, it deletes nothing.
 
@@ -23,6 +24,7 @@ declare
   v_users uuid[];
   v_concerns bigint[];
   v_lrns text[];
+  v_usernames text[];
   n bigint;
 begin
   select coalesce(array_agg(id), '{}') into v_users
@@ -34,12 +36,16 @@ begin
 
   select coalesce(array_agg(id), '{}') into v_concerns from public.concerns where user_id = any(v_users);
   select coalesce(array_agg(lrn), '{}') into v_lrns from public.profiles where id = any(v_users) and lrn is not null;
+  select coalesce(array_agg(lower(username)), '{}') into v_usernames from public.profiles where id = any(v_users);
 
   -- Listed before the accounts go: the files are kept under each student's id.
   insert into e2e_cleanup
-  select 'school ID file to remove', null, 'ss:///school-id-proofs/' || name
+  select 'file to remove', null, 'ss:///' || bucket_id || '/' || name
     from storage.objects
-   where bucket_id = 'school-id-proofs' and (storage.foldername(name))[1] = any(select id::text from unnest(v_users) id);
+   where (bucket_id in ('school-id-proofs', 'profile-photos')
+          and (storage.foldername(name))[1] = any(select id::text from unnest(v_users) id))
+      or (bucket_id = 'concern-attachments'
+          and (storage.foldername(name))[1] = any(select id::text from unnest(v_concerns) id));
 
   delete from public.audit_events
    where actor_id = any(v_users)
@@ -48,7 +54,8 @@ begin
   get diagnostics n = row_count;
   insert into e2e_cleanup values ('audit events deleted', n, null);
 
-  delete from public.login_attempts where identifier like 'e2e_student_%';
+  delete from public.login_attempts
+   where identifier like 'e2e_student_%' or lower(identifier) = any(v_usernames) or identifier = any(v_lrns);
   get diagnostics n = row_count;
   insert into e2e_cleanup values ('sign-in attempts deleted', n, null);
 

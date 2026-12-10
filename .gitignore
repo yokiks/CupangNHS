@@ -46,3 +46,7 @@ CODEBASE.md
 .env.e2e
 dist-e2e/
 playwright-report/
+
+# Tutorial videos and their voice clips (npm run tutorial:*)
+output/video/
+output/tutorial-cache/
