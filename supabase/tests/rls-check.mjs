@@ -512,9 +512,21 @@ expect("status cannot skip a step", await rpc("counselor", "update_concern_statu
 expect("closed case is read-only", await rpc("counselor", "update_concern_status", { concern_id: routine.id, status: "read" }), "ERROR: Closed or withdrawn cases are read-only until formally reopened.");
 expect("counselor marks the concern read", (await rpc("counselor", "update_concern_status", { concern_id: cid, status: "read" })).status, "read");
 expect("status change recorded", (await db.query(`select changed_by, old_status, new_status from public.concern_status_history where concern_id = ${cid} order by id desc limit 1`)).rows[0], { changed_by: U.counselor, old_status: "pending", new_status: "read" });
-expect("student and involved student notified", [(await lastNote(U.other)).message, (await lastNote(U.reg)).message],
-  ["Threat in the hallway — Your concern has been read by the guidance counselor.", "A concern in which you are listed has a status update: Your concern has been read by the guidance counselor."]);
+const notesOn = async (user, concern) => (await db.query(`select message from public.notifications where user_id = '${user}' and concern_id = ${concern} order by id`)).rows.map((r) => r.message);
+expect("student notified of the status change", (await lastNote(U.other)).message, "Threat in the hallway — Your concern has been read by the guidance counselor.");
+expect("person reported is not notified of status changes", await notesOn(U.reg, cid), []);
 expect("read cannot go back to pending", await rpc("counselor", "update_concern_status", { concern_id: cid, status: "pending" }), "ERROR: Concern status cannot move from read to pending.");
+// The counselor-confirmed role wins over the reporter's choice.
+await db.exec(`update public.concern_involved_students set confirmed_role = 'witness' where concern_id = ${cid} and user_id = '${U.reg}'`);
+await rpc("counselor", "update_concern_status", { concern_id: cid, status: "in_review" });
+expect("involved student confirmed as a witness is notified", await notesOn(U.reg, cid),
+  ["A concern in which you are listed has a status update: Your concern is currently in progress."]);
+// Undo that step: later checks expect the concern at "read".
+await db.exec(`
+  update public.concern_involved_students set confirmed_role = null where concern_id = ${cid} and user_id = '${U.reg}';
+  update public.concerns set status = 'read' where id = ${cid};
+  delete from public.concern_status_history where concern_id = ${cid} and new_status = 'in_review';
+  delete from public.notifications where concern_id = ${cid} and message like '%currently in progress.';`);
 expect("status changes are not audited (Express didn't)", await auditTotal(), auditsBefore4);
 
 // Urgent alerts
@@ -883,6 +895,10 @@ expect("delivery results recorded", (await db.query(`select delivery_status as s
 expect("student told when their parent was emailed", await lastNote(U.other), { message: "Your parent/guardian has been contacted by the Guidance Office about: Parent notice case", type: "info" });
 expect("no notice when the email failed", n((await db.query(`select id from public.notifications where user_id = '${U.reg}' and concern_id = ${alertCase.id}`)).rows), 0);
 expect("a delivery result is recorded once", await svc("finish_parent_notice", { coordination_id: toBen?.coordinationId, student_id: U.other, sent: false, error: "x" }), "ERROR: Coordination record not found.");
+await db.exec(`update public.concern_involved_students set confirmed_role = 'alleged_respondent' where concern_id = ${alertCase.id} and user_id = '${U.reg}'`);
+const noticeWithoutReported = await notice("counselor");
+expect("person reported's parent is left out of the parent email", (noticeWithoutReported?.recipients ?? []).map((r) => r.studentId), [U.other]);
+await db.exec(`update public.concern_involved_students set confirmed_role = null where concern_id = ${alertCase.id} and user_id = '${U.reg}'`);
 
 const execBy = async (fn) => (await db.query(`select bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon, bool_or(has_function_privilege('authenticated', p.oid, 'execute')) as authed, bool_and(has_function_privilege('service_role', p.oid, 'execute')) as service from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn])).rows[0];
 for (const fn of ["counselor_alert_context", "record_counselor_alert", "finish_parent_notice"]) {
