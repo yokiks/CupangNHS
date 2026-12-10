@@ -289,7 +289,8 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
 
         await page.getByPlaceholder("Write a message...").fill(STUDENT_MESSAGE);
         await page.getByRole("button", { name: "Send", exact: true }).click();
-        await expect(page.getByText(STUDENT_MESSAGE)).toBeVisible({ timeout: 10000 });
+        // The sent message in the thread, not the text still in the textarea.
+        await expect(page.locator("article", { hasText: STUDENT_MESSAGE })).toBeVisible({ timeout: 10000 });
     });
 
     test("12. Counselor sees the new-message badge, replies, and shares a follow-up", async ({ page }) => {
@@ -303,7 +304,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
         await expect(panel.getByText(STUDENT_MESSAGE)).toBeVisible({ timeout: 10000 });
         await panel.getByPlaceholder("Write a message...").fill(COUNSELOR_REPLY);
         await panel.getByRole("button", { name: "Send", exact: true }).click();
-        await expect(panel.getByText(COUNSELOR_REPLY)).toBeVisible({ timeout: 10000 });
+        await expect(panel.locator("article", { hasText: COUNSELOR_REPLY })).toBeVisible({ timeout: 10000 });
 
         await panel.getByRole("button", { name: /Follow up/ }).click();
         // One counselor shows a fixed owner; several counselors show a picker.
@@ -425,7 +426,7 @@ test.describe.serial("Student Concern Submission and Counselor Review", () => {
             await panel.getByRole("button", { name: /Messages/ }).click();
             await panel.getByPlaceholder("Write a message...").fill(LIVE_REPLY);
             await panel.getByRole("button", { name: "Send", exact: true }).click();
-            await expect(panel.getByText(LIVE_REPLY)).toBeVisible({ timeout: 10000 });
+            await expect(panel.locator("article", { hasText: LIVE_REPLY })).toBeVisible({ timeout: 10000 });
 
             await expect(student.getByText(LIVE_REPLY), "reply delivered live").toBeVisible({ timeout: 15000 });
         } finally {
